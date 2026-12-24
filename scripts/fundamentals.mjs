@@ -91,6 +91,30 @@ function dribbleTargets(time, cross) {
     const touch = Math.max(push, receive);
     const press = ramp(t, 0.05, 0.24) - ramp(t, 0.32, 0.62);
     const arm = dribbleArm(p.ball, p.hip, s, touch, press);
+    // The hand that never touches the ball is the off arm, and it guards.
+    // It was being handed the same `press` as the dribbling hand, so it
+    // pumped up and down on the bounce -- 29cm of vertical travel, both
+    // arms working the ball at once. The off arm holds a shield: elbow out
+    // and bent, forearm up across the body, palm turned outward at roughly
+    // chest height, between a defender and the ball. It is the first thing
+    // a coach puts on a beginner and it does not move with the dribble.
+    const guarding = !cross && s !== startSide;
+    if (guarding) {
+      const steady = idle(time, 0.5);
+      // In front, not out to the side. Held wide with a straight arm it
+      // reads as a wave; the shield is the forearm coming up with the
+      // elbow tucked near the ribs, hand about shoulder height and across
+      // the body, so it sits between a defender and the ball.
+      p.wrists[i] = [
+        p.hip[0] + s * 26 + steady.sway,
+        p.hip[1] + 43 + steady.breath,
+        p.hip[2] + 29 + steady.drift,
+      ];
+      p.grips[i] = [s * 0.22, 0.80, 0.56];
+      p.palmNormals[i] = [s * 0.89, 0.05, 0.45];
+      p.elbowGuides[i] = [s * 0.46, -0.84, -0.28];
+      continue;
+    }
     p.wrists[i] = arm.wrist;
     p.grips[i] = arm.grip;
     p.palmNormals[i] = arm.palmNormal;
