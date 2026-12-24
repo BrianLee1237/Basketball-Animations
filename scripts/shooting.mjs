@@ -470,7 +470,7 @@ function movingShotAt(drill, time) {
   const grips = [...shot.grips];
   const palmNormals = [...shot.palmNormals];
   const elbowGuides = [...shot.elbowGuides];
-  const length = (a, b) => Math.hypot(...a.map((v, axis) => v - b[axis]));
+
   const contact = [[-4, -12, -6], [11, -1, -5]];
   if (time < releaseTime) {
     const rightTarget = drill.dribble
@@ -497,9 +497,18 @@ function movingShotAt(drill, time) {
     } else {
       arms[1] = contact[1].map((offset, axis) => ball[axis] + offset);
     }
-    if (drill.catch && length(ball, translate(pocket)) > 46) {
-      arms[0] = translate([-20, 116, 34]);
-      arms[1] = translate([20, 116, 34]);
+    if (drill.catch) {
+      const receive = transition(time, liftStart - 0.26, liftStart);
+      arms[0] = interpolate(translate([-20, 116, 34]), arms[0], receive);
+      arms[1] = interpolate(translate([20, 116, 34]), arms[1], receive);
+    }
+  }
+  if (!drill.dribble) {
+    const peel = transition(time, releaseTime - 0.145, releaseTime);
+    const relax = transition(time, releaseTime, releaseTime + 0.24);
+    arms[1] = interpolate(interpolate(arms[1], translate([11, 167, 32], jump), peel), arms[1], relax);
+    if (time < releaseTime) {
+      arms[0] = interpolate(arms[0], handContact(ball, shot.palmNormals[0], shot.grips[0]), peel);
     }
   }
   if (drill.dribble && time >= releaseTime) {
@@ -535,17 +544,15 @@ function movingShotAt(drill, time) {
   }
   const body = transition(phase, 0, 0.53);
   const shoulder = translate(interpolate([0, 132 - dribbleDrop, 8 + dribbleDrop * 0.35], shot.shoulder, body), jump);
-  if (drill.dribble) {
-    // Rotate the elbow bend plane with the forearm instead of switching
-    // between fixed directions as the guide wrist passes shoulder height.
-    const relax = transition(time, releaseTime + 0.13, releaseTime + 0.54);
-    for (const [i, side] of [-1, 1].entries()) {
-      const joint = shoulder.map((v, axis) => v + 20 * side * shot.across[axis] + shot.shoulderOffsets[i][axis]);
-      const dy = arms[i][1] - joint[1];
-      const dz = arms[i][2] - joint[2];
-      const pole = unit([side * 3, -Math.max(6, dz), dy]);
-      elbowGuides[i] = direction(pole, [side * 0.13, -0.27, -1], relax);
-    }
+  // Rotate the elbow bend plane with the forearm instead of switching
+  // between fixed directions as the guide wrist passes shoulder height.
+  const relax = transition(time, releaseTime + 0.13, releaseTime + 0.54);
+  for (const [i, side] of [-1, 1].entries()) {
+    const joint = shoulder.map((v, axis) => v + 20 * side * shot.across[axis] + shot.shoulderOffsets[i][axis]);
+    const dy = arms[i][1] - joint[1];
+    const dz = arms[i][2] - joint[2];
+    const pole = unit([side * 3, -Math.max(6, dz), dy]);
+    elbowGuides[i] = direction(pole, [side * 0.13, -0.27, -1], relax);
   }
   return {
     ...shot,

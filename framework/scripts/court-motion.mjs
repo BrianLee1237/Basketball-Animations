@@ -827,7 +827,17 @@ export function choreography(id, t, bend) {
     p.knee ??= bend(pelvis, p.foot, kneeGuide, 44.6);
     p.wrist ??= add(shoulderP, [s * 11, -50, 20]);
     const d = sub(p.wrist, shoulderP);
-    if (Math.hypot(...d) > 62) p.wrist = add(shoulderP, scale(norm(d), 62));
+    // Ease into full extension. A hard clamp makes the elbow snap straight
+    // because its offset is the square root of the remaining reach.
+    if (!shot && (scene || Object.hasOwn(fundamentalDurations, id))) {
+      const distance = Math.hypot(...d);
+      if (distance > 55) p.wrist = add(shoulderP, scale(norm(d), 55 + 7 * Math.tanh((distance - 55) / 7)));
+      const forward = [-across[2], 0, across[0]];
+      const reach = d[0] * forward[0] + d[2] * forward[2];
+      p.guide = add(scale(across, s * 4), add(scale(up, -reach), scale(forward, d[1])));
+    } else if (id === formShotId && Math.hypot(...d) > 59) {
+      p.wrist = add(shoulderP, scale(norm(d), 59 + 3 * Math.tanh((Math.hypot(...d) - 59) / 3)));
+    } else if (Math.hypot(...d) > 62) p.wrist = add(shoulderP, scale(norm(d), 62));
     p.elbow ??= bend(shoulderP, p.wrist, p.guide ?? [s * 0.47, -0.9, -0.54], 31);
   }
   if (id === "bandwalk") {

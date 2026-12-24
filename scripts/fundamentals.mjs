@@ -58,8 +58,8 @@ function dribbleTargets(time, cross) {
   p.pitch = cross ? 0.32 : 0.21;
   p.feet = [ankle(-28, 4), ankle(27, -4)];
   for (const [i, s] of [-1, 1].entries()) {
-    const push = s === startSide ? 1 - ramp(t, 0.17, 0.34) : 0;
-    const receive = s === endSide ? ramp(t, 0.68, 0.86) : 0;
+    const push = s === startSide ? 1 - ramp(t, 0.11, 0.39) : 0;
+    const receive = s === endSide ? ramp(t, 0.61, 0.90) : 0;
     const touch = Math.max(push, receive);
     const press = ramp(t, 0.05, 0.24) - ramp(t, 0.32, 0.62);
     const arm = dribbleArm(p.ball, p.hip, s, touch, press);
@@ -102,7 +102,7 @@ function passTargets(time, onDribble) {
     const pickup = ramp(time, 0.66, offset);
     const dribble = [-36, bounceHeight(t, 82), 39];
     p.ball = blend(dribble, pocket, pickup);
-    const contact = 1 - ramp(t, 0.18, 0.37) + ramp(t, 0.66, 0.88);
+    const contact = 1 - ramp(t, 0.10, 0.39) + ramp(t, 0.61, 0.91);
     const arm = dribbleArm(dribble, p.hip, -1, contact, ramp(t, 0.04, 0.24) - ramp(t, 0.28, 0.56));
     p.wrists[0] = blend(arm.wrist, [-10, 111, 28], pickup);
     p.grips[0] = blend(arm.grip, p.grips[0], pickup);
@@ -130,7 +130,7 @@ function defenseTargets(time, closeout) {
       p.feet[i] = step(time, start, end, p.feet[i], ankle(i === 0 ? -22 : 23, z), 9);
     }
     const progress = ramp(time, 0.15, 1.59);
-    p.hip = [3 * Math.sin(progress * Math.PI * 3), 92 - 15 * ramp(time, 0.90, 1.53), -12 + 177 * progress];
+    p.hip = [3 * Math.sin(progress * Math.PI * 3), 85 - 8 * ramp(time, 0.90, 1.53), -12 + 177 * progress];
     p.pitch = 0.24 + 0.15 * Math.sin(progress * Math.PI) - 0.11 * progress;
     const contest = ramp(time, 0.92, 1.57) - 0.54 * ramp(time, 1.99, 2.70);
     p.wrists = [[-29, p.hip[1] + 25 + 73 * contest, p.hip[2] + 19],
@@ -145,8 +145,8 @@ function defenseTargets(time, closeout) {
   for (const [target, start, end] of shifts) {
     const lead = target < previous ? 0 : 1;
     const follow = 1 - lead;
-    p.feet[lead] = step(time, start, start + 0.19, p.feet[lead], ankle(target + (lead ? 26 : -26), lead ? -3 : 3), 5);
-    p.feet[follow] = step(time, start + 0.17, end, p.feet[follow], ankle(target + (follow ? 26 : -26), follow ? -3 : 3), 5);
+    p.feet[lead] = step(time, start, start + 0.23, p.feet[lead], ankle(target + (lead ? 26 : -26), lead ? -3 : 3), 5);
+    p.feet[follow] = step(time, start + 0.15, end, p.feet[follow], ankle(target + (follow ? 26 : -26), follow ? -3 : 3), 5);
     x += (target - previous) * ramp(time, start, end);
     previous = target;
   }
