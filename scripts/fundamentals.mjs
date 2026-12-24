@@ -1,3 +1,4 @@
+import { bounceHeight, dribbleArm } from "./dribble-motion.mjs";
 export const fundamentalDurations = {
   teachingLowDribble: 3.65,
   teachingCrossover: 3.3,
@@ -13,7 +14,6 @@ const clamp = (n) => Math.min(1, Math.max(0, n));
 const phase = (time, start, end) => clamp((time - start) / (end - start));
 const ease = (t) => t ** 3 * (10 - 15 * t + 6 * t * t);
 const ramp = (time, start, end) => ease(phase(time, start, end));
-const floorBounce = (t, high) => 11.8 + (high - 11.8) * Math.abs(1 - 2 * t);
 const ankle = (x, z) => [x, 8, z];
 
 function base() {
@@ -50,23 +50,23 @@ function dribbleTargets(time, cross) {
   const handX = cross ? 39 : 33;
   const high = cross ? 70 : mix(54, 74, ramp(time, 1.62, 2.0));
   const crossing = cross ? ramp(t, 0.11, 0.88) : 0;
-  const nearHand = (s) => [s * handX, high + 9, cross ? 42 : 28];
   const transfer = cross ? (2 * crossing - 1) * endSide : 1;
-  const y = floorBounce(t, high) + 7 * (t < 0.5 ? t : 1 - t) * Math.abs(1 - 2 * t);
-  p.ball = [transfer * handX, y, cross ? 48 : 32];
+  const y = bounceHeight(t, high);
+  p.ball = [transfer * handX, y, cross ? 56 : 35];
   const shift = cross ? mix(startSide, endSide, ramp(t, 0.06, 0.93)) : 0.45 + 0.16 * Math.sin(run * Math.PI * 2);
   p.hip = [shift * (cross ? 22 : 8), (cross ? 73 : 78) - 4 * Math.sin(t * Math.PI) ** 2, -8];
   p.pitch = cross ? 0.32 : 0.21;
   p.feet = [ankle(-28, 4), ankle(27, -4)];
   for (const [i, s] of [-1, 1].entries()) {
-    const release = s === startSide ? 1 - ramp(t, 0.06, 0.34) : 0;
-    const receive = s === endSide ? ramp(t, 0.68, 0.93) : 0;
-    const touch = Math.max(release, receive);
-    const ballReach = [p.ball[0], p.ball[1] + 10, p.ball[2] - 5];
-    const preparation = blend(nearHand(s), [p.hip[0] + s * 29, 89, 16], 0.48);
-    p.wrists[i] = blend(preparation, ballReach, touch);
-    p.grips[i] = blend([s * 0.08, -0.90, 0.43], [s * 0.02, -0.30, 0.95], touch);
-    p.palmNormals[i] = [0, -0.95, -0.31];
+    const push = s === startSide ? 1 - ramp(t, 0.17, 0.34) : 0;
+    const receive = s === endSide ? ramp(t, 0.68, 0.86) : 0;
+    const touch = Math.max(push, receive);
+    const press = ramp(t, 0.05, 0.24) - ramp(t, 0.32, 0.62);
+    const arm = dribbleArm(p.ball, p.hip, s, touch, press);
+    p.wrists[i] = arm.wrist;
+    p.grips[i] = arm.grip;
+    p.palmNormals[i] = arm.palmNormal;
+    p.elbowGuides[i] = arm.elbow;
   }
   return p;
 }
@@ -100,9 +100,14 @@ function passTargets(time, onDribble) {
   if (onDribble && clock < 0) {
     const t = phase(time, 0.08, 0.66);
     const pickup = ramp(time, 0.66, offset);
-    const dribble = [-36, floorBounce(t, 82), 39];
+    const dribble = [-36, bounceHeight(t, 82), 39];
     p.ball = blend(dribble, pocket, pickup);
-    p.wrists[0] = blend([-36, Math.max(74, p.ball[1] + 9), p.ball[2] - 5], [-10, 111, 28], pickup);
+    const contact = 1 - ramp(t, 0.18, 0.37) + ramp(t, 0.66, 0.88);
+    const arm = dribbleArm(dribble, p.hip, -1, contact, ramp(t, 0.04, 0.24) - ramp(t, 0.28, 0.56));
+    p.wrists[0] = blend(arm.wrist, [-10, 111, 28], pickup);
+    p.grips[0] = blend(arm.grip, p.grips[0], pickup);
+    p.palmNormals[0] = blend(arm.palmNormal, p.palmNormals[0], pickup);
+    p.elbowGuides[0] = blend(arm.elbow, p.elbowGuides[0], pickup);
     p.wrists[1] = blend([23, 97, 24], [10, 111, 28], pickup);
     p.hip[1] -= 12 * (1 - pickup);
     p.feet[0] = step(time, 0.14, 0.47, ankle(-17, 5), ankle(-22, 23));

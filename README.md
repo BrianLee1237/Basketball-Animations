@@ -70,4 +70,6 @@ Pass clip IDs to render just those movements. Use `--help` to list them. Find th
 
 - The top-of-key pull-up starts outside the arc and moves to a balanced midrange stop. [Jr. NBA one-dribble shooting progression](https://jr.nba.com/basketball-practice-plans/starter/page/10/) · [CJ McCollum pull-up demonstration](https://www.youtube.com/watch?v=Auzwv0cDHIc)
 - Defensive slides use short lateral steps, a low base, and active arms. [USA Basketball Youth Development Guidebook](https://bournema.myrec.com/documents/usa_basketball_youth_development_guidebook.pdf#page=56) · [Jr. NBA defensive stance](https://jr.nba.com/basketball-practice-plans/rookie/page/4/#)
-- Partner animations illustrate one representative read or footwork sequence. [Jr. NBA passing and cutting](https://jr.nba.com/basketball-practice-plans/rookie/page/4/) · [Jr. NBA two-on-one shooting](https://jr.nba.com/basketball-practice-plans/all-star/page/6/) · [Jr. NBA box-out demonstration](https://www.youtube.com/watch?v=J6QmHTVdKKc)
+- The training video catalog includes solo drills. Marker-based footwork and wall passing can be practiced without a partner.
+
+The top-of-key pull-up uses a low, curved dribble into a compact two-hand gather. [C.J. McCollum’s Jr. NBA pull-up demonstration](https://jr.nba.com/video/the-shot-fake-1-dribble-pull-up-drill/) · [Jr. NBA dribbling fundamentals](https://www.jrnbaleagues.com/resources/how-to-dribble-a-basketball/)
