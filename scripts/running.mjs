@@ -46,7 +46,7 @@ export function runTargets(phase) {
   const sides = [-1, 1];
   const shoes = sides.map(s => shoe(cycle(phase + (s > 0 ? 0.5 : 0)), s, 330 * strideTime));
   const pelvis = sides.map(s => [hip[0] + s * 9, hip[1] + s * 1.3 * weight, -s * 3.4 * Math.cos(a + 0.18)]);
-  const elbows = [], wrists = [], grips = [], palmNormals = [], fingerCurls = [];
+  const elbows = [], wrists = [], grips = [], palmNormals = [];
   for (const s of sides) {
     const joint = shoulder.map((x, i) => x + s * 20 * across[i]);
     const drive = s * Math.cos(a - 0.28);
@@ -56,19 +56,18 @@ export function runTargets(phase) {
     const direction = [-s * (0.12 + 0.26 * drive), -Math.cos(fore), Math.sin(fore)];
     elbows.push(elbow);
     wrists.push(lengthen(elbow, direction, 31));
-    // The hand lags the elbow on reversal. Keep the thumb up and let
-    // the fingers uncurl as the hand passes the hip.
-    const hand = fore - 0.12 + 0.16 * s * Math.sin(a - 0.48);
+    // The hand lags the elbow on reversal. Keep the thumb up
+    // through the swing.
+    const hand = fore - 0.035 + 0.058 * s * Math.sin(a - 0.48);
     const inward = 0.15 + 0.26 * drive;
     grips.push([-s * inward, -Math.cos(hand), Math.sin(hand)]);
     palmNormals.push([-s, -0.24 * Math.sin(hand), -0.24 * Math.cos(hand)]);
-    fingerCurls.push(1.52 + 0.21 * drive);
   }
   return {
     hip, shoulder, across, pelvis, pitch: 0.30, face: [0, 1, 0.08],
     feet: shoes.map(p => p.foot), heels: shoes.map(p => p.heel),
     footYaws: sides.map(s => s * 0.07), wrists, elbows, grips,
-    palmNormals, fingerCurls,
+    palmNormals, closedHands: true,
     elbowGuides: sides.map(s => [s * 0.2, -1, -1]), props: [],
   };
 }

@@ -239,6 +239,25 @@ export function palette({ hip, shoulder, face, across, headAcross = across, limb
 export function human(pose, project, view, tri, orb, tube, model = palette(pose)) {
   const [, headAxis, headRight, F] = model.head;
   const head = add(model.head[0], model.head[1]);
+  // Attach the curled fingers to the moving palm, with the thumb outside.
+  for (const limb of pose.limbs) {
+    if (!limb.closed) continue;
+    const { wrist, grip, palmNormal, s } = limb;
+    const along = unit(grip);
+    const inward = projectAxis(palmNormal, along);
+    const thumb = mul(unit(cross(along, inward)), -s);
+    const point = (x, y, z) => add(wrist, add(mul(along, x), add(mul(inward, y), mul(thumb, z))));
+    tube(wrist, point(5, 0, 0), 3.35, skin);
+    for (let i = 0; i < 4; i++) {
+      const z = 3.1 - 2.07 * i;
+      const knuckle = point(8.4 - 0.18 * i * i, 0.3, z);
+      tube(point(3, 0, z * 0.7), knuckle, 1.38, skin);
+      tube(knuckle, point(7 - 0.32 * i, 3.3, z), 1.26, skin);
+      tube(point(7 - 0.32 * i, 3.3, z), point(4.6, 2.6, z), 1.12, skin);
+    }
+    tube(point(2, 0.5, 2.3), point(5, 2.8, 3.4), 1.65, skin);
+    tube(point(5, 2.8, 3.4), point(6, 4.5, 0.6), 1.38, skin);
+  }
   const curls = pose.limbs.map((limb) => limb.fingerCurl ?? 0);
   for (const [i, bind] of data) {
     const p = pts[i];

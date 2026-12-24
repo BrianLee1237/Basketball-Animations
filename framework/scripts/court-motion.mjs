@@ -81,6 +81,7 @@ export function choreography(id, t, bend) {
       limb.heel = targets.heels?.[index] ?? 0;
       limb.elbow = targets.elbows?.[index];
       limb.fingerCurl = targets.fingerCurls?.[index] ?? 0;
+      limb.closed = targets.closedHands ?? false;
       limb.yaw = targets.footYaws[index];
       limb.wrist = targets.wrists[index];
       limb.grip = targets.grips[index];
