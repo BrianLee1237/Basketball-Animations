@@ -1,6 +1,12 @@
 import { rim } from "./shooting.mjs";
+import { idle, uneven } from "./motion-feel.mjs";
 
-const ease = (t) => t * t * (3 - 2 * t);
+// The quintic, matching shooting.mjs and fundamentals.mjs. The cubic
+// smoothstep this replaced has a non-zero second derivative at both ends,
+// so acceleration jumped at every segment boundary -- the court drills
+// were the one place in the repo where the easing itself was a source of
+// stiffness, while the other two motion files already used this curve.
+const ease = (t) => t ** 3 * (10 + t * (-15 + t * 6));
 const ramp = (t, a, b) => ease(Math.max(0, Math.min(1, (t - a) / (b - a))));
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const world = ([x, z], y) => [x, y, z];
@@ -125,12 +131,21 @@ function playerTarget(track, time, ball, defensive, finish, leftHand) {
   const angle = Math.max(-1.4, Math.min(1.4, Math.atan2(velocity[0], Math.max(32, velocity[1])))) * running;
   const side = [Math.cos(angle), 0, -Math.sin(angle)];
   const forward = [Math.sin(angle), 0, Math.cos(angle)];
-  const stride = Math.sin(time * 2 * Math.PI * 2.7);
+  // A gait on a clean sine puts every step on the same beat. The second
+  // component is incommensurate with the first, so the stride never
+  // repeats exactly -- which is what separates footwork from a metronome.
+  const stride = uneven(time, 1 / 2.7, 1);
   const release = finish ?? -10;
   const jump = ramp(time, release - 0.19, release + 0.02) - ramp(time, release + 0.02, release + 0.35);
   const nearBall = ball && Math.hypot(ball[0] - x, ball[2] - z) < 105 && ball[1] >= 34 && ball[1] < 225;
   const target = (s, y, f) => [x + s * side[0] + f * forward[0], y, z + s * side[2] + f * forward[2]];
-  const hipY = (defensive ? 76 : 91) - 4 * running + 17 * jump;
+  // A running body rises and falls once per step. Without it the figure
+  // slides along at a fixed height while its legs cycle underneath, which
+  // is the single most obvious tell that a rig is being translated rather
+  // than running.
+  const gaitBob = running * 2.2 * Math.cos(2 * stride * Math.PI * 0.5) ** 2;
+  const alive = idle(time, 0.6 * (1 - running));
+  const hipY = (defensive ? 76 : 91) - 4 * running + 17 * jump - gaitBob + alive.breath;
   const arms = [-1, 1].map((s) => {
     const swinging = running * stride * s * 24;
     const hand = target(s * (defensive ? 54 : 25), defensive ? 113 : 98 + swinging * 0.4, defensive ? 21 : 13 + swinging);
@@ -146,7 +161,11 @@ function playerTarget(track, time, ball, defensive, finish, leftHand) {
   const feet = [-1, 1].map((s) => target(s * (defensive ? 25 : 16),
     8 + Math.max(0, s * stride) ** 2 * running * 11 + 16 * jump, s * stride * running * 33));
   return {
-    hip: [x, hipY, z], pitch: defensive ? 0.27 : 0.10 + 0.16 * running,
+    // Lean into the turn. The heading is already known from the velocity;
+    // holding the torso square through a cut is what makes a change of
+    // direction look like a dolly move rather than a body.
+    hip: [x + alive.sway, hipY, z + alive.drift],
+    pitch: (defensive ? 0.27 : 0.10 + 0.16 * running) + 0.09 * running * Math.abs(angle),
     across: side, feet, footYaws: [angle + 0.1, angle + 0.18], wrists: arms,
     grips: defensive ? [[-0.9, -0.2, 0.32], [0.9, -0.2, 0.32]] : [[0, 0.20, 1], [0, 0.20, 1]],
     palmNormals: [[0.8, 0.23, 0.58], [-0.8, 0.23, 0.58]],
