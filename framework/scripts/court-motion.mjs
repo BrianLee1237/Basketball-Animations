@@ -80,6 +80,12 @@ export function choreography(id, t, bend) {
       limb.grip = targets.grips[index];
       limb.guide = targets.elbowGuides[index];
       limb.palmNormal = targets.palmNormals[index];
+      // Pass the finger curl through for the drills too. The rig has read
+      // it since athlete.mjs was written, but only the shooting path ever
+      // set it, so a drill could not close a hand at all -- every pose in
+      // every fundamental and court drill had flat, open fingers whatever
+      // the movement called for.
+      limb.fingerCurl = targets.fingerCurls?.[index] ?? 0;
     }
     if (targets.ball) balls.push(targets.ball);
     props.push(...targets.props);
