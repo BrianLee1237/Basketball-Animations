@@ -4,14 +4,7 @@ import { duration, flight, release, shotId, trainingCamera } from "./shooting.mj
 export const trainingDrills = {
   "free-throw": {
     motion: shotId,
-    // The dip belongs in the sequence. Without it the stills jump from a
-    // half-loaded setup straight to the set, so a learner steps through a
-    // free throw whose legs never bend: measured, the sampled moments
-    // caught 9.6cm, 4.7cm, 0, 0 and 0 of an 18cm knee dip, and the bottom
-    // of the load -- the part the whole shot is built on -- appeared in no
-    // frame at all.
-    moments: { setup: 0.37 / duration, dip: 0.62 / duration, set: 0.94 / duration,
-      release: release / duration,
+    moments: { setup: 0.37 / duration, set: 0.94 / duration, release: release / duration,
       "follow-through": 1.49 / duration, swish: (release + flight) / duration },
     framing: "court",
   },

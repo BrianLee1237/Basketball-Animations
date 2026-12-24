@@ -1,4 +1,5 @@
 import { bounceHeight, dribbleArm } from "./dribble-motion.mjs";
+import { CHAIN, idle, leanInto, uneven } from "./motion-feel.mjs";
 export const fundamentalDurations = {
   teachingLowDribble: 3.65,
   teachingCrossover: 3.3,
@@ -54,8 +55,23 @@ function dribbleTargets(time, cross) {
   const y = bounceHeight(t, high);
   p.ball = [transfer * handX, y, cross ? 56 : 35];
   const shift = cross ? mix(startSide, endSide, ramp(t, 0.06, 0.93)) : 0.45 + 0.16 * Math.sin(run * Math.PI * 2);
-  p.hip = [shift * (cross ? 22 : 8), (cross ? 73 : 78) - 4 * Math.sin(t * Math.PI) ** 2, -8];
-  p.pitch = cross ? 0.32 : 0.21;
+  // The hip no longer bobs in lockstep with the ball. Driving it straight
+  // off the bounce phase put body and ball on exactly the same beat, which
+  // is the clearest tell that both came from one clock.
+  const bob = 4 * Math.sin(t * Math.PI) ** 2;
+  const breathing = idle(time, 0.7);
+  p.hip = [
+    shift * (cross ? 22 : 8) + breathing.sway,
+    (cross ? 73 : 78) - bob + breathing.breath,
+    -8 + breathing.drift,
+  ];
+  // Lean into the direction the hips are travelling, trailing them
+  // slightly, instead of holding one fixed angle for the whole drill.
+  const earlierShift = cross
+    ? mix(startSide, endSide, ramp(Math.max(0, t - CHAIN.torso / period), 0.06, 0.93))
+    : 0.45 + 0.16 * Math.sin(Math.max(0, run - CHAIN.torso / period) * Math.PI * 2);
+  p.pitch = (cross ? 0.32 : 0.21) + 0.055 * bob / 4
+    + leanInto(shift * (cross ? 22 : 8), earlierShift * (cross ? 22 : 8), 0.004);
   p.feet = [ankle(-28, 4), ankle(27, -4)];
   for (const [i, s] of [-1, 1].entries()) {
     const push = s === startSide ? 1 - ramp(t, 0.17, 0.34) : 0;
@@ -150,9 +166,27 @@ function defenseTargets(time, closeout) {
     x += (target - previous) * ramp(time, start, end);
     previous = target;
   }
-  p.hip = [x, 75 + 1.6 * Math.sin(time * 10) * Math.sin(Math.PI * clamp(time / 3)) ** 2, -11];
-  p.pitch = 0.26;
-  const armSwing = 3.5 * Math.sin(time * 13.5);
+  // A slide that bobs and swings on clean sines reads as clockwork. Both
+  // now carry a second, incommensurate component so no two cycles land on
+  // the same beat, and the torso leans into the direction of travel rather
+  // than holding one angle across the whole drill.
+  const active = Math.sin(Math.PI * clamp(time / 3)) ** 2;
+  const alive = idle(time, 0.5);
+  p.hip = [
+    x,
+    75 + uneven(time, 0.63, 1.6) * active + alive.breath,
+    -11 + alive.drift,
+  ];
+  let earlierX = 0;
+  {
+    let previousX = 0;
+    for (const [target, start, end] of shifts) {
+      earlierX += (target - previousX) * ramp(time - CHAIN.torso, start, end);
+      previousX = target;
+    }
+  }
+  p.pitch = 0.26 + leanInto(x, earlierX, 0.010);
+  const armSwing = uneven(time, 0.47, 3.5);
   p.wrists = [[x - 60, 111 + armSwing, 14], [x + 60, 113 - armSwing, 12]];
   p.grips = [[-0.91, -0.19, 0.35], [0.91, -0.19, 0.35]];
   p.palmNormals = [[0, 0.10, 0.99], [0, 0.10, 0.99]];
