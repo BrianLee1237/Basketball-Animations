@@ -107,7 +107,7 @@ function dribbleTargets(time, cross) {
       // the body, so it sits between a defender and the ball.
       p.wrists[i] = [
         p.hip[0] + s * 21 + steady.sway,
-        p.hip[1] + 59 + steady.breath,
+        p.hip[1] + 52 + steady.breath,
         p.hip[2] + 22 + steady.drift,
       ];
       p.grips[i] = [s * 0.22, 0.80, 0.56];
@@ -117,11 +117,11 @@ function dribbleTargets(time, cross) {
       // The elbow rides out to the side and a little below the hand, so
       // the forearm comes UP off it. Guided upward instead, the arm solves
       // straight and sticks out sideways like a wing.
-      p.elbowGuides[i] = [s * 0.88, -0.36, -0.30];
+      p.elbowGuides[i] = [s * 0.86, -0.44, -0.26];
       p.fingerCurls = p.fingerCurls ?? [0, 0];
-      // Closed. An open hand invites a grab and a foul; the fist is what
-      // gets taught with the elbow.
-      p.fingerCurls[i] = 2.6;
+      // Loosely closed, not clenched. A hard fist looks braced for a
+      // fight; a guard hand rests curled, ready to open for a pass.
+      p.fingerCurls[i] = 1.5;
       continue;
     }
     p.wrists[i] = arm.wrist;
