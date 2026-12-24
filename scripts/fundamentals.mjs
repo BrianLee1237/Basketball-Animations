@@ -110,8 +110,12 @@ function dribbleTargets(time, cross) {
         p.hip[1] + 52 + steady.breath,
         p.hip[2] + 22 + steady.drift,
       ];
-      p.grips[i] = [s * 0.22, 0.80, 0.56];
-      p.palmNormals[i] = [s * 0.89, 0.05, 0.45];
+      // Let the hand follow the forearm instead of posing. Turning the
+      // palm hard outward aims it like a repulsor -- a deliberate gesture,
+      // not a guard. The fingers now continue the line of the forearm and
+      // the palm faces where that line leaves it.
+      p.grips[i] = [s * 0.07, 0.52, 0.85];
+      p.palmNormals[i] = [s * 0.30, -0.52, 0.80];
       // Elbow up and out, which is what turns the arm into a wall. Pointed
       // down it is just an arm held in the air.
       // The elbow rides out to the side and a little below the hand, so
@@ -121,7 +125,7 @@ function dribbleTargets(time, cross) {
       p.fingerCurls = p.fingerCurls ?? [0, 0];
       // Loosely closed, not clenched. A hard fist looks braced for a
       // fight; a guard hand rests curled, ready to open for a pass.
-      p.fingerCurls[i] = 1.5;
+      p.fingerCurls[i] = 1.35;
       continue;
     }
     p.wrists[i] = arm.wrist;
