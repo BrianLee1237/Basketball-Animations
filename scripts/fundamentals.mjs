@@ -49,7 +49,13 @@ function dribbleTargets(time, cross) {
   const startSide = cross ? (rep === 0 ? -1 : 1) : 1;
   const endSide = cross ? -startSide : startSide;
   const handX = cross ? 39 : 33;
-  const high = cross ? 70 : mix(54, 74, ramp(time, 1.62, 2.0));
+  // A control dribble is kept below the knee -- that is what makes it a
+  // control dribble, and it is the whole point of the drill. The floor was
+  // 54cm against a knee at roughly 42cm on this rig, so the ball never got
+  // below waist height and the teaching value was lost. The rise to the
+  // waist is authored on purpose (the catalogue calls it "low-to-waist-high"),
+  // so only the bottom of the range moves.
+  const high = cross ? 70 : mix(40, 74, ramp(time, 1.62, 2.0));
   const crossing = cross ? ramp(t, 0.11, 0.88) : 0;
   const transfer = cross ? (2 * crossing - 1) * endSide : 1;
   const y = bounceHeight(t, high);
@@ -187,9 +193,18 @@ function defenseTargets(time, closeout) {
   }
   p.pitch = 0.26 + leanInto(x, earlierX, 0.010);
   const armSwing = uneven(time, 0.47, 3.5);
-  p.wrists = [[x - 60, 111 + armSwing, 14], [x + 60, 113 - armSwing, 12]];
-  p.grips = [[-0.91, -0.19, 0.35], [0.91, -0.19, 0.35]];
-  p.palmNormals = [[0, 0.10, 0.99], [0, 0.10, 0.99]];
+  // Hands live low and wide in a stance, around hip height, palms turned
+  // out and down to take away the dribble. They were pinned at 111-113cm
+  // against a hip at 73cm -- up by the chest, where they deter nothing and
+  // make the stance read as a shrug. The lead hand sits lower than the
+  // trail hand, which is how a defender mirrors the ball.
+  const leadLow = x < 0 ? 0 : 1;
+  p.wrists = [
+    [x - 64, 92 + armSwing - (leadLow === 0 ? 7 : 0), 20],
+    [x + 64, 94 - armSwing - (leadLow === 1 ? 7 : 0), 18],
+  ];
+  p.grips = [[-0.86, -0.42, 0.29], [0.86, -0.42, 0.29]];
+  p.palmNormals = [[0.12, -0.28, 0.95], [-0.12, -0.28, 0.95]];
   return p;
 }
 
