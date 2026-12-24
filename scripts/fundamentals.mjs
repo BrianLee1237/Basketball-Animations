@@ -1,5 +1,7 @@
+import { runTargets, strideTime } from "./running.mjs";
 import { bounceHeight, dribbleArm } from "./dribble-motion.mjs";
 export const fundamentalDurations = {
+  teachingRun: strideTime * 5,
   teachingLowDribble: 3.65,
   teachingCrossover: 3.3,
   teachingWallPass: 3,
@@ -161,6 +163,7 @@ function defenseTargets(time, closeout) {
 
 export function fundamentalTargets(id, normalizedTime) {
   const time = normalizedTime * fundamentalDurations[id];
+  if (id === "teachingRun") return runTargets(time / strideTime);
   if (id === "teachingLowDribble" || id === "teachingCrossover") return dribbleTargets(time, id === "teachingCrossover");
   if (id === "teachingWallPass" || id === "teachingDribblePass") return passTargets(time, id === "teachingDribblePass");
   return defenseTargets(time, id === "teachingCloseout");

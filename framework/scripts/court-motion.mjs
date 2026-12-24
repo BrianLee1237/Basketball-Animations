@@ -72,9 +72,15 @@ export function choreography(id, t, bend) {
     const targets = Object.hasOwn(courtDrillDurations, id) ? courtDrillTargets(id, t) : fundamentalTargets(id, t);
     ({ hip, pitch } = targets);
     across = targets.across ?? side;
+    shoulder = targets.shoulder;
+    face = targets.face;
     scene = targets.partners ? targets : undefined;
     for (const [index, limb] of limbs.entries()) {
+      limb.pelvis = targets.pelvis?.[index];
       limb.foot = targets.feet[index];
+      limb.heel = targets.heels?.[index] ?? 0;
+      limb.elbow = targets.elbows?.[index];
+      limb.fingerCurl = targets.fingerCurls?.[index] ?? 0;
       limb.yaw = targets.footYaws[index];
       limb.wrist = targets.wrists[index];
       limb.grip = targets.grips[index];
@@ -829,7 +835,7 @@ export function choreography(id, t, bend) {
     const d = sub(p.wrist, shoulderP);
     // Ease into full extension. A hard clamp makes the elbow snap straight
     // because its offset is the square root of the remaining reach.
-    if (!shot && (scene || Object.hasOwn(fundamentalDurations, id))) {
+    if (p.elbow == null && !shot && (scene || Object.hasOwn(fundamentalDurations, id))) {
       const distance = Math.hypot(...d);
       if (distance > 55) p.wrist = add(shoulderP, scale(norm(d), 55 + 7 * Math.tanh((distance - 55) / 7)));
       const forward = [-across[2], 0, across[0]];
@@ -851,6 +857,7 @@ export function choreography(id, t, bend) {
   return {
     hip,
     shoulder: shoulderPos,
+    ...(id === "teachingRun" ? { headAcross: side } : {}),
     face: face ?? norm(add(axis, [0, 0, -0.38 * pitch])),
     across,
     limbs,
