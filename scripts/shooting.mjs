@@ -192,6 +192,27 @@ const driveAt = (time) => settle(time, 0.66, 1.21, 0.16) - transition(time, 1.34
 
 // One lagged copy of the whole lower-body drive per link in the chain.
 const CHAIN = { torso: 0.045, shoulder: 0.085, head: 0.115 };
+
+// A shooter's eyes stay on the rim while the body moves under them, so the
+// head travels far less than the chest it sits on. Letting it ride the
+// torso at full value is what makes a rig look like it is nodding along to
+// its own animation.
+const GAZE_HOLD = 0.45;
+
+// Nothing alive is ever perfectly still. Two slow, shallow cycles -- a
+// balance sway through the stance and breathing at the shoulders -- run
+// underneath the whole shot so the body is never frozen between key poses.
+// Amplitudes are under a centimetre: enough that the figure reads as
+// settled rather than parked, small enough that it never looks like a
+// wobble. The periods are deliberately unequal so they do not beat
+// together into one visible rhythm.
+const SWAY_PERIOD = 3.7;
+const BREATH_PERIOD = 2.9;
+const idle = (time) => ({
+  sway: 0.55 * Math.sin((2 * Math.PI * time) / SWAY_PERIOD),
+  drift: 0.35 * Math.sin((2 * Math.PI * time) / (SWAY_PERIOD * 1.6) + 1.1),
+  breath: 0.30 * Math.sin((2 * Math.PI * time) / BREATH_PERIOD),
+});
 const linkAt = (time, delay) => ({
   load: loadAt(time - delay),
   drive: driveAt(time - delay),
@@ -204,6 +225,10 @@ export function freeThrowTargets(normalizedTime) {
   const torso = linkAt(time, CHAIN.torso);
   const neck = linkAt(time, CHAIN.shoulder);
   const crown = linkAt(time, CHAIN.head);
+  const { sway, drift, breath } = idle(time);
+  // The shot itself swamps the idle motion; fade it out while the body is
+  // working so it reads only in the quiet parts.
+  const quiet = 1 - Math.max(Math.abs(load), Math.abs(drive));
   const heelRise = transition(time, 0.89, 1.19) - transition(time, 1.30, 1.81);
   const lowerShootingArm = transition(time, release + 0.30, release + 1.08);
   const elbowSoftens = transition(time, release + 0.082, release + 0.42);
@@ -260,7 +285,11 @@ export function freeThrowTargets(normalizedTime) {
   const torsoTurn = 0.18 + 0.045 * torso.load - 0.035 * torso.drive;
   const across = [Math.cos(torsoTurn), 0, -Math.sin(torsoTurn)];
 
-  const hip = [-2 - 1.5 * load - 1.5 * drive, 93 - 18 * load + 5 * drive, -10 - 7 * load + 10 * drive];
+  const hip = [
+    -2 - 1.5 * load - 1.5 * drive + sway * quiet,
+    93 - 18 * load + 5 * drive,
+    -10 - 7 * load + 10 * drive + drift * quiet,
+  ];
   const pitch = 0.07 + 0.28 * torso.load - 0.015 * torso.drive;
   // Athlete-left is +X. Ease out of the lean as the shooting arm extends.
   const leftLean = 0.067 + 0.028 * neck.load - 0.030 * neck.drive;
@@ -274,16 +303,17 @@ export function freeThrowTargets(normalizedTime) {
     -10 - 7 * torso.load + 10 * torso.drive,
   ];
   const shoulder = [
-    spineHip[0] + 53 * Math.sin(leftLean),
-    spineHip[1] + 53 * Math.cos(leftLean) * Math.cos(pitch),
-    spineHip[2] + 53 * Math.cos(leftLean) * Math.sin(pitch),
+    spineHip[0] + 53 * Math.sin(leftLean) + sway * quiet,
+    spineHip[1] + (53 + breath * quiet) * Math.cos(leftLean) * Math.cos(pitch),
+    spineHip[2] + 53 * Math.cos(leftLean) * Math.sin(pitch) + drift * quiet,
   ];
 
   return {
     across,
     // The rig's head axis runs from the neck to the crown. A forward
     // viewing vector would tip the head almost flat into the shoulders.
-    headAxis: unit([0.035, 1, 0.09 + 0.07 * crown.load - 0.15 * crown.drive]),
+    headAxis: unit([0.035, 1,
+      0.09 + GAZE_HOLD * (0.07 * crown.load - 0.15 * crown.drive)]),
     hip,
     pitch,
     shoulder,
