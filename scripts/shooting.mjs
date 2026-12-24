@@ -157,10 +157,53 @@ function followThroughWrist(time) {
   });
 }
 
+// Real shooting motion travels up the body and does not stop dead.
+//
+// Every joint here was driven by summing ramps that start and finish
+// together, so hips, torso and shoulders moved as one rigid piece and each
+// arrived at its target and halted. That reads as robotic however smooth
+// the easing is, because the stiffness is in the coordination, not the
+// curve. Three things fix it, and all three are how bodies actually work:
+//
+//   SEQUENCE   the hips lead, the torso follows, the shoulders come last.
+//              Each trails the one below it by a few tens of milliseconds,
+//              so the shot unrolls up the chain instead of snapping.
+//   ASYMMETRY  a dip is slow going down and fast coming up. Loading and
+//              firing on the same curve is what makes a shot look pumped
+//              rather than driven.
+//   SETTLE     a limb overshoots its mark and comes back. Arriving exactly
+//              on target and stopping is the single most machine-like
+//              thing a rig can do.
+//
+// Amplitudes are kept small enough that the authored key poses, the
+// release timing and the ball's flight are unchanged.
+const settle = (time, start, end, overshoot, period = 0.38) => {
+  const base = transition(time, start, end);
+  if (time <= end || !overshoot) return base;
+  const since = time - end;
+  return base + overshoot * Math.exp(-since / (0.55 * period))
+    * Math.sin((2 * Math.PI * since) / period);
+};
+
+// The dip: down over half a second, up in a third of that. The drive
+// overshoots the top of the extension and settles back onto it.
+const loadAt = (time) => transition(time, 0.12, 0.62) - transition(time, 0.62, 0.97);
+const driveAt = (time) => settle(time, 0.66, 1.21, 0.16) - transition(time, 1.34, 1.92);
+
+// One lagged copy of the whole lower-body drive per link in the chain.
+const CHAIN = { torso: 0.045, shoulder: 0.085, head: 0.115 };
+const linkAt = (time, delay) => ({
+  load: loadAt(time - delay),
+  drive: driveAt(time - delay),
+});
+
 export function freeThrowTargets(normalizedTime) {
   const time = normalizedTime * duration;
-  const load = transition(time, 0.12, 0.60) - transition(time, 0.60, 1.11);
-  const drive = transition(time, 0.63, 1.24) - transition(time, 1.34, 1.92);
+  const load = loadAt(time);
+  const drive = driveAt(time);
+  const torso = linkAt(time, CHAIN.torso);
+  const neck = linkAt(time, CHAIN.shoulder);
+  const crown = linkAt(time, CHAIN.head);
   const heelRise = transition(time, 0.89, 1.19) - transition(time, 1.30, 1.81);
   const lowerShootingArm = transition(time, release + 0.30, release + 1.08);
   const elbowSoftens = transition(time, release + 0.082, release + 0.42);
@@ -214,24 +257,33 @@ export function freeThrowTargets(normalizedTime) {
   const guideElbow = direction([0.76, -0.62, 0.17], [0.49, -0.84, 0.22], guideExit);
   const reach = transition(time, 0.90, release + 0.12) - transition(time, 1.50, 2.04);
 
-  const torsoTurn = 0.18 + 0.045 * load - 0.035 * drive;
+  const torsoTurn = 0.18 + 0.045 * torso.load - 0.035 * torso.drive;
   const across = [Math.cos(torsoTurn), 0, -Math.sin(torsoTurn)];
 
   const hip = [-2 - 1.5 * load - 1.5 * drive, 93 - 18 * load + 5 * drive, -10 - 7 * load + 10 * drive];
-  const pitch = 0.07 + 0.28 * load - 0.015 * drive;
+  const pitch = 0.07 + 0.28 * torso.load - 0.015 * torso.drive;
   // Athlete-left is +X. Ease out of the lean as the shooting arm extends.
-  const leftLean = 0.067 + 0.028 * load - 0.030 * drive;
+  const leftLean = 0.067 + 0.028 * neck.load - 0.030 * neck.drive;
+  // Built on a lagged hip. Hanging the shoulder off the live hip welds the
+  // spine into a rod: the shoulder then peaks at the same instant as the
+  // hip no matter how the lean is eased, which is exactly what measurement
+  // showed -- 0ms between them.
+  const spineHip = [
+    -2 - 1.5 * torso.load - 1.5 * torso.drive,
+    93 - 18 * torso.load + 5 * torso.drive,
+    -10 - 7 * torso.load + 10 * torso.drive,
+  ];
   const shoulder = [
-    hip[0] + 53 * Math.sin(leftLean),
-    hip[1] + 53 * Math.cos(leftLean) * Math.cos(pitch),
-    hip[2] + 53 * Math.cos(leftLean) * Math.sin(pitch),
+    spineHip[0] + 53 * Math.sin(leftLean),
+    spineHip[1] + 53 * Math.cos(leftLean) * Math.cos(pitch),
+    spineHip[2] + 53 * Math.cos(leftLean) * Math.sin(pitch),
   ];
 
   return {
     across,
     // The rig's head axis runs from the neck to the crown. A forward
     // viewing vector would tip the head almost flat into the shoulders.
-    headAxis: unit([0.035, 1, 0.09 + 0.07 * load - 0.15 * drive]),
+    headAxis: unit([0.035, 1, 0.09 + 0.07 * crown.load - 0.15 * crown.drive]),
     hip,
     pitch,
     shoulder,
