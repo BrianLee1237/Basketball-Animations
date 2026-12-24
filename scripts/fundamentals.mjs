@@ -66,9 +66,15 @@ function dribbleTargets(time, cross) {
   // is the clearest tell that both came from one clock.
   const bob = 4 * Math.sin(t * Math.PI) ** 2;
   const breathing = idle(time, 0.7);
+  // Sit into the stance. Against a standing hip of 93cm the control
+  // dribble was riding at 78cm -- 84% of standing, and more upright than
+  // the crossover beside it at 74%, which is backwards: a protective
+  // dribble is the lower of the two, not the higher. Both now sit where a
+  // loaded athletic stance does, around 70% of standing, which is what
+  // puts the knees over the toes and the hand down near the ball.
   p.hip = [
     shift * (cross ? 22 : 8) + breathing.sway,
-    (cross ? 73 : 78) - bob + breathing.breath,
+    (cross ? 67 : 66) - bob + breathing.breath,
     -8 + breathing.drift,
   ];
   // Lean into the direction the hips are travelling, trailing them
@@ -76,7 +82,7 @@ function dribbleTargets(time, cross) {
   const earlierShift = cross
     ? mix(startSide, endSide, ramp(Math.max(0, t - CHAIN.torso / period), 0.06, 0.93))
     : 0.45 + 0.16 * Math.sin(Math.max(0, run - CHAIN.torso / period) * Math.PI * 2);
-  p.pitch = (cross ? 0.32 : 0.21) + 0.055 * bob / 4
+  p.pitch = (cross ? 0.37 : 0.30) + 0.055 * bob / 4
     + leanInto(shift * (cross ? 22 : 8), earlierShift * (cross ? 22 : 8), 0.004);
   p.feet = [ankle(-28, 4), ankle(27, -4)];
   for (const [i, s] of [-1, 1].entries()) {
