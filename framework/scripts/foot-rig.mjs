@@ -28,6 +28,15 @@ export function soleHeight({ x, y, z }) {
 }
 export function shoeFrame(p, l) {
   const { foot, heel = 0, roll = 0 } = l;
+  if (l.yaw !== undefined) {
+    const toe = [sin(l.yaw), 0, cos(l.yaw)];
+    const x = [cos(l.yaw), 0, -sin(l.yaw)];
+    const y = turn([0, 1, 0], toe, heel);
+    const z = unit(cross(x, y));
+    const frame = { x, y, z, center: [...foot] };
+    frame.center[1] = Math.max(foot[1], soleHeight(frame) + 0.04);
+    return frame;
+  }
   if (l.courtPitch !== undefined) {
     const a = l.courtPitch;
     return { x: [1, 0, 0], y: [0, cos(a), sin(a)], z: [0, -sin(a), cos(a)], center: [...foot] };

@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { imageOptions, imageUsage } from "./image-options.mjs";
 import { shotId } from "./shooting.mjs";
 
 const framework = fileURLToPath(new URL("../framework/", import.meta.url));
@@ -11,15 +12,37 @@ function run(command, args, env = process.env) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
-const [action, ...shots] = process.argv.slice(2);
-if (!["setup", "export", "render"].includes(action) || (action === "setup" && shots.length)) {
+const [action, ...args] = process.argv.slice(2);
+if (!["setup", "export", "render", "image"].includes(action) || (action === "setup" && args.length)) {
   console.error("Usage: npm run setup | npm run export -- [motion] | npm run render -- [motion]");
+  console.error(imageUsage);
   process.exit(2);
 }
-const motions = shots.length ? shots : [shotId];
-
+let image;
+if (action === "image") {
+  try {
+    image = imageOptions(args);
+  } catch (error) {
+    console.error(error.message);
+    console.error(imageUsage);
+    process.exit(2);
+  }
+  if (!image) {
+    console.log(imageUsage);
+    process.exit(0);
+  }
+}
 run(process.execPath, ["scripts/prepare-athlete.mjs"]);
-if (action !== "setup") run(process.execPath, ["scripts/studio.mjs", ...motions]);
-if (action === "render") {
-  run(process.env.PYTHON || "python3", ["scripts/studio.py", ...motions], { ...process.env, OUTPUT: output });
+if (image) {
+  const imageDir = fileURLToPath(new URL("../dist/images/", import.meta.url));
+  run(process.execPath, ["../scripts/training-images.mjs", JSON.stringify(image), imageDir], {
+    ...process.env,
+    OUTPUT: imageDir,
+  });
+} else if (action !== "setup") {
+  const motions = args.length ? args : [shotId];
+  run(process.execPath, ["scripts/studio.mjs", ...motions]);
+  if (action === "render") {
+    run(process.env.PYTHON || "python3", ["scripts/studio.py", ...motions], { ...process.env, OUTPUT: output });
+  }
 }

@@ -1,4 +1,6 @@
-import { shotId, freeThrowTargets } from "../../scripts/shooting.mjs";
+import { courtDrillDurations, courtDrillTargets } from "../../scripts/court-drills.mjs";
+import { fundamentalDurations, fundamentalTargets } from "../../scripts/fundamentals.mjs";
+import { shotId, drillId, formShotId, freeThrowTargets, freeThrowDrillTargets, formShotTargets, movingShotDurations, movingShotTargets, hoop } from "../../scripts/shooting.mjs";
 
 // Court drill choreography, centimetres, +Z toward the hoop. All animation is baked offline.
 const { sin, cos, max, min, abs, sqrt, PI } = Math,
@@ -65,16 +67,38 @@ export function choreography(id, t, bend) {
   };
   let shot;
   const dual = has("twin alternate twinside opposed twinlevels");
-  if (id === shotId) {
-    shot = freeThrowTargets(t);
-    ({ hip, pitch, yaw } = shot);
+  let scene;
+  if (Object.hasOwn(fundamentalDurations, id) || Object.hasOwn(courtDrillDurations, id)) {
+    const targets = Object.hasOwn(courtDrillDurations, id) ? courtDrillTargets(id, t) : fundamentalTargets(id, t);
+    ({ hip, pitch } = targets);
+    across = targets.across ?? side;
+    scene = targets.partners ? targets : undefined;
+    for (const [index, limb] of limbs.entries()) {
+      limb.foot = targets.feet[index];
+      limb.yaw = targets.footYaws[index];
+      limb.wrist = targets.wrists[index];
+      limb.grip = targets.grips[index];
+      limb.guide = targets.elbowGuides[index];
+      limb.palmNormal = targets.palmNormals[index];
+    }
+    if (targets.ball) balls.push(targets.ball);
+    props.push(...targets.props);
+    lines.push(...(targets.lines ?? []));
+  } else if (id === shotId || id === drillId || id === formShotId || Object.hasOwn(movingShotDurations, id)) {
+    shot = id === shotId ? freeThrowTargets(t) : id === drillId ? freeThrowDrillTargets(t) : id === formShotId ? formShotTargets(t) : movingShotTargets(id, t);
+    ({ hip, pitch, yaw, across, shoulder } = shot);
+    face = shot.headAxis;
     for (const [index, limb] of limbs.entries()) {
       limb.foot = [...shot.feet[index]];
-      limb.heel = shot.heel;
+      limb.heel = shot.heels[index];
+      limb.yaw = shot.footYaws[index];
       limb.wrist = shot.wrists[index];
-      limb.guide = [limb.s * 0.22, -0.95, 0.12];
+      limb.guide = shot.elbowGuides[index];
+      limb.shoulderP = add(add(top(), scale(across, 20 * limb.s)), shot.shoulderOffsets[index]);
+      limb.grip = shot.grips[index];
+      limb.palmNormal = shot.palmNormals[index];
+      limb.fingerCurl = shot.fingerCurls[index];
     }
-    r.grip = shot.shootingGrip;
     if (shot.ball) balls.push(shot.ball);
   } else if (dual || has("sideV frontV orbit hesitate pyramid backCross splitCross doubleCross")) {
     stance(24);
@@ -796,10 +820,11 @@ export function choreography(id, t, bend) {
   for (const p of limbs) {
     const s = p.s,
       shoulderP = p.shoulderP ?? add(shoulderPos, scale(across, 20 * s)),
-      pelvis = p.pelvis ?? add(hip, [s * 9, 0, 0]);
+      pelvis = p.pelvis ?? add(hip, shot ? scale(across, s * 9) : [s * 9, 0, 0]);
     Object.assign(p, { shoulderP, pelvis });
     p.foot[1] = max(p.foot[1], 7.55 * abs(cos(p.heel)) + max(-6 * sin(p.heel), 18 * sin(p.heel)));
-    p.knee ??= bend(pelvis, p.foot, [s * 0.11, 0, 1], 44.6);
+    const kneeGuide = shot ? [sin(p.yaw) + s * 0.12, 0, cos(p.yaw)] : [s * 0.11, 0, 1];
+    p.knee ??= bend(pelvis, p.foot, kneeGuide, 44.6);
     p.wrist ??= add(shoulderP, [s * 11, -50, 20]);
     const d = sub(p.wrist, shoulderP);
     if (Math.hypot(...d) > 62) p.wrist = add(shoulderP, scale(norm(d), 62));
@@ -827,10 +852,37 @@ export function choreography(id, t, bend) {
     span,
     center,
     shift,
+    ...(scene && {
+      partners: scene.partners.map((partner) => solvePartner(partner, bend)),
+      defending: scene.defending,
+      framingPoints: scene.framingPoints,
+      gym: hoop,
+    }),
     ...(shot && {
       cameraPitch: shot.cameraPitch,
+      ballSpin: shot.ballSpin,
       framingPoints: shot.framingPoints,
       gym: shot.gym,
     }),
   };
+}
+
+function solvePartner(target, bend) {
+  const { hip, across, pitch } = target;
+  const forward = [-across[2], 0, across[0]];
+  const shoulder = add(add(hip, [0, 53 * cos(pitch), 0]), scale(forward, 53 * sin(pitch)));
+  const limbs = [-1, 1].map((s, index) => {
+    const foot = target.feet[index];
+    const pelvis = add(hip, scale(across, s * 9));
+    const shoulderP = add(shoulder, scale(across, s * 20));
+    const delta = sub(target.wrists[index], shoulderP);
+    const wrist = add(shoulderP, scale(delta, Math.min(1, 61 / Math.hypot(...delta))));
+    return {
+      s, foot, pelvis, shoulderP, wrist,
+      knee: bend(pelvis, foot, forward, 44.6),
+      elbow: bend(shoulderP, wrist, target.elbowGuides[index], 31),
+      grip: target.grips[index], palmNormal: target.palmNormals[index], yaw: target.footYaws[index],
+    };
+  });
+  return { hip, across, shoulder, limbs, face: [0, 1, 0], balls: [], defending: target.defending };
 }

@@ -1,10 +1,11 @@
+export const trainingCamera = { view: "rear", yaw: Math.PI, pitch: 0.23 };
 export const shotId = "freeThrow";
 export const duration = 3.6;
-export const release = 1.18;
-export const flight = 1.03;
+export const release = 1.16;
+export const flight = 0.92;
 export const rim = [0, 304.8, 419];
 
-const releasePoint = [-16, 209, 37];
+const releasePoint = [-16, 207, 48];
 const gravity = 981;
 const ballRadius = 11.8;
 const initialUpSpeed = (rim[1] - releasePoint[1]) / flight + 0.5 * gravity * flight;
@@ -14,31 +15,65 @@ const interpolate = (from, to, amount) => from.map((value, index) => value + (to
 const limit = (value) => Math.max(0, Math.min(1, value));
 const transition = (time, start, end) => {
   const phase = limit((time - start) / (end - start));
-  return phase * phase * (3 - 2 * phase);
+  return phase ** 3 * (10 + phase * (-15 + phase * 6));
 };
 
-export function ballAt(time) {
-  if (time < release) {
-    const dip = transition(time, 0.25, 0.57) - transition(time, 0.57, 0.79);
-    const pocket = [-15, 121 - 15 * dip, 32];
-    const set = interpolate(pocket, [-17, 178, 25], transition(time, 0.54, 0.94));
-    return interpolate(set, releasePoint, transition(time, 0.90, release));
-  }
-  const elapsed = time - release;
-  const airborne = Math.min(elapsed, floorTime);
-  const point = interpolate(releasePoint, rim, airborne / flight);
-  point[1] += 0.5 * gravity * airborne * (flight - airborne);
-  if (elapsed <= floorTime) return point;
+const launchVelocity = [
+  (rim[0] - releasePoint[0]) / flight,
+  initialUpSpeed,
+  (rim[2] - releasePoint[2]) / flight,
+];
+const still = [0, 0, 0];
+const launchAcceleration = [0, -gravity, 0];
+const pocketTime = 0.58;
+const pocketPoint = [-14, 107, 25];
+const setTime = 1.035;
+const setPoint = [-17, 174, 39];
+const setVelocity = [0, 240, 105];
+const setAcceleration = [0, 350, 850];
 
-  const rebound = elapsed - floorTime;
-  const bounceUpSpeed = 0.47 * (gravity * floorTime - initialUpSpeed);
+function motionSegment(time, start, end, from, to, initialVelocity = still,
+  finalVelocity = still, initialAcceleration = still, finalAcceleration = still) {
+  const seconds = end - start;
+  const t = limit((time - start) / seconds);
+  const u = 1 - t;
+  const position = t ** 3 * (10 + t * (-15 + 6 * t));
+  const startSlope = t * u ** 3 * (1 + 3 * t);
+  const endSlope = -(t ** 3) * u * (1 + 3 * u);
+  return interpolate(from, to, position).map((value, index) =>
+    value + seconds * (startSlope * initialVelocity[index] + endSlope * finalVelocity[index]) +
+    0.5 * seconds ** 2 * (t ** 2 * u ** 3 * initialAcceleration[index] + t ** 3 * u ** 2 * finalAcceleration[index]),
+  );
+}
+
+export function ballAt(time) {
+  if (time < pocketTime) return motionSegment(time, 0.08, pocketTime, [-13, 122, 33], pocketPoint);
+  if (time < setTime) {
+    return motionSegment(time, pocketTime, setTime, pocketPoint, setPoint,
+      still, setVelocity, still, setAcceleration);
+  }
+  if (time < release) {
+    return motionSegment(time, setTime, release, setPoint, releasePoint,
+      setVelocity, launchVelocity, setAcceleration, launchAcceleration);
+  }
+  return flightBall(time - release, releasePoint, launchVelocity, floorTime);
+}
+
+function flightBall(elapsed, origin, velocity, floorContact) {
+  const airborne = Math.min(elapsed, floorContact);
+  const point = origin.map((value, axis) => value + velocity[axis] * airborne);
+  point[1] -= 0.5 * gravity * airborne ** 2;
+  if (elapsed <= floorContact) return point;
+
+  const rebound = elapsed - floorContact;
+  const bounceUpSpeed = 0.47 * (gravity * floorContact - velocity[1]);
   const bounceTime = Math.min(rebound, 2 * bounceUpSpeed / gravity);
   point[1] = ballRadius + bounceUpSpeed * bounceTime - 0.5 * gravity * bounceTime ** 2;
   point[2] += 52 * rebound;
   return point;
 }
 
-const hoop = [];
+export const hoop = [];
 const radius = 23.85;
 const rimPoint = (angle, scale = 1, drop = 0) => [
   radius * scale * Math.cos(angle),
@@ -64,37 +99,388 @@ for (const y of [305, 351]) {
   hoop.push(["tube", [-29.5, y, boardZ - 2.2], [29.5, y, boardZ - 2.2], 1.2, 17]);
 }
 hoop.push(["tube", [0, 303, rim[2] + radius], [0, 303, boardZ], 2, 17]);
-hoop.push(["box", [0, 0.22, 21], 366, 0.4, 5, 9]);
+export const trainingCourt = {
+  freeThrowZ: 21,
+  baselineZ: boardZ + 121.92,
+  laneHalfWidth: 243.84,
+  circleRadius: 182.88,
+  sidelineX: 762,
+  threePointRadius: 723.9,
+  cornerThreeX: 670.56,
+  hoopZ: rim[2],
+};
+hoop.push(["box", [0, 0.22, trainingCourt.freeThrowZ], trainingCourt.laneHalfWidth * 2, 0.4, 5, 9]);
+
+const unit = (vector) => vector.map((value) => value / Math.hypot(...vector));
+const direction = (from, to, amount) => unit(interpolate(from, to, amount));
+
+function handContact(ball, palm, fingers) {
+  return ball.map((value, index) => value - ballRadius * palm[index] - 3.5 * fingers[index]);
+}
+
+// The wrist releases into flexion and settles while the elbow remains high.
+function shootingHandAxes(time) {
+  const cock = transition(time, 0.63, 0.99);
+  const extend = transition(time, release - 0.078, release + 0.05);
+  const snap = transition(time, release - 0.028, release + 0.105);
+  const settle = transition(time, release + 0.10, release + 0.34);
+  const soften = transition(time, release + 0.27, release + 0.68);
+  const angle = -0.16 + 1.00 * cock - 0.32 * extend - 1.88 * snap + 0.35 * settle - 0.12 * soften;
+  const roll = 0.025 + 0.24 * snap - 0.112 * settle - 0.06 * soften;
+  const fingers = direction([0, Math.sin(angle), Math.cos(angle)], [1, 0, 0], roll);
+  return { fingers, palm: [0, Math.cos(angle), -Math.sin(angle)] };
+}
+
+const releaseAxes = shootingHandAxes(release);
+const releaseWrist = handContact(releasePoint, releaseAxes.palm, releaseAxes.fingers);
+const wristStep = 0.0001;
+const wristBefore = (time) => {
+  const { palm, fingers } = shootingHandAxes(time);
+  return handContact(ballAt(time), palm, fingers);
+};
+const beforeReleaseWrist = wristBefore(release - wristStep);
+const earlierWrist = wristBefore(release - 2 * wristStep);
+const releaseWristVelocity = releaseWrist.map(
+  (value, index) => (3 * value - 4 * beforeReleaseWrist[index] + earlierWrist[index]) / (2 * wristStep),
+);
+
+// Coast out of the release with a smooth velocity taper toward the held pose.
+// Each axis gets its own stopping distance so the elbow does not hit its reach limit.
+const travelAfterRelease = [0.5, 4.0, 2.8];
+function followThroughWrist(time) {
+  return releaseWrist.map((value, axis) => {
+    const travel = travelAfterRelease[axis];
+    const speed = releaseWristVelocity[axis];
+    const distance = Math.sign(speed) * travel;
+    return value - distance * Math.expm1(-Math.abs(speed) * (time - release) / travel);
+  });
+}
 
 export function freeThrowTargets(normalizedTime) {
   const time = normalizedTime * duration;
-  const load = transition(time, 0.23, 0.62) - transition(time, 0.62, 1.12);
-  const extend = transition(time, 0.78, release) - transition(time, 1.58, 2.15);
-  const lower = transition(time, 1.72, 2.34);
+  const load = transition(time, 0.12, 0.60) - transition(time, 0.60, 1.11);
+  const drive = transition(time, 0.63, 1.24) - transition(time, 1.34, 1.92);
+  const heelRise = transition(time, 0.89, 1.19) - transition(time, 1.30, 1.81);
+  const lowerShootingArm = transition(time, release + 0.30, release + 1.08);
+  const elbowSoftens = transition(time, release + 0.082, release + 0.42);
+  const forearmTurns = transition(time, release + 0.11, release + 0.56);
+  const fingersRelax = transition(time, release + 0.094, release + 0.34);
+  const handRests = transition(time, release + 0.45, release + 1.14);
+  const elbowDrops = transition(time, release + 0.27, release + 0.87);
+  const swing = transition(time, release + 0.69, release + 1.09)
+    - transition(time, release + 1.09, release + 1.49);
+  const guideSwing = transition(time, 1.59, 1.95) - transition(time, 1.95, 2.30);
+  const lowerGuideArm = transition(time, 1.32, 2.02);
   const ball = ballAt(time);
-  const handBall = time < release ? ball : releasePoint;
-  const shootingHand = interpolate(
-    [handBall[0] - 2, handBall[1] - 12, handBall[2] - 6],
-    [-19, 96, 15],
-    lower,
+  const lift = transition(time, 0.59, 1.07);
+  const { fingers: shootingFingers, palm: shootingNormal } = shootingHandAxes(time);
+  const shootingContact = handContact(ball, shootingNormal, shootingFingers);
+  const shootingHand = time <= release ? shootingContact : interpolate(
+    followThroughWrist(time)
+      .map((value, index) => value + [-2.0, -3.2, 3.2][index] * elbowSoftens +
+        [-6, -13, -1][index] * forearmTurns),
+    [-25 - 1.3 * swing, 89 - 1.5 * swing, -4 - 6 * swing],
+    lowerShootingArm,
   );
-  shootingHand[2] += 7 * (transition(time, release, 1.36) - lower);
-  const guideHand = interpolate(
-    [handBall[0] + 12, handBall[1] - 2, handBall[2] - 4],
-    [22, 99, 16],
-    transition(time, 1.07, 1.61),
+
+  const guideExit = transition(time, release - 0.14, release + 0.105);
+  const guideNormal = direction(
+    direction([-0.94, 0.18, 0.28], [-0.98, 0.08, 0.17], lift),
+    [-0.75, 0.32, 0.59],
+    guideExit,
   );
+  const guideFingers = direction(
+    direction([-0.20, 0.31, 0.93], [-0.07, 0.982, -0.17], lift),
+    [0.10, 0.75, 0.65],
+    guideExit,
+  );
+  // Keep the guide wrist rising after it starts to separate to the side.
+  const peelStart = release - 0.10;
+  const peelDuration = 0.14;
+  const peel = limit((time - peelStart) / peelDuration);
+  const guideTime = Math.min(time, peelStart + peelDuration) - peelDuration * (peel ** 3 - 0.5 * peel ** 4);
+  const guideContact = handContact(ballAt(guideTime), guideNormal, guideFingers);
+  const guideRise = transition(time, release - 0.11, release + 0.045);
+  const guideFall = transition(time, release + 0.12, release + 0.315);
+  const guideAway = guideContact.map((value, index) => value + [20, 0, -7][index] * guideExit +
+    [0, 8, 0][index] * guideRise - [0, 33, 0][index] * guideFall);
+  const guideHand = interpolate(guideAway, [24 + guideSwing, 89 - guideSwing, -8 - 4 * guideSwing], lowerGuideArm);
+  const shootingElbow = direction(
+    direction([-0.15, -0.93, 0.31], [-0.05, -0.56, 0.83], lift),
+    [-0.69, -0.52, 0.51],
+    forearmTurns,
+  );
+  const guideElbow = direction([0.76, -0.62, 0.17], [0.49, -0.84, 0.22], guideExit);
+  const reach = transition(time, 0.90, release + 0.12) - transition(time, 1.50, 2.04);
+
+  const torsoTurn = 0.18 + 0.045 * load - 0.035 * drive;
+  const across = [Math.cos(torsoTurn), 0, -Math.sin(torsoTurn)];
+
+  const hip = [-2 - 1.5 * load - 1.5 * drive, 93 - 18 * load + 5 * drive, -10 - 7 * load + 10 * drive];
+  const pitch = 0.07 + 0.28 * load - 0.015 * drive;
+  // Athlete-left is +X. Ease out of the lean as the shooting arm extends.
+  const leftLean = 0.067 + 0.028 * load - 0.030 * drive;
+  const shoulder = [
+    hip[0] + 53 * Math.sin(leftLean),
+    hip[1] + 53 * Math.cos(leftLean) * Math.cos(pitch),
+    hip[2] + 53 * Math.cos(leftLean) * Math.sin(pitch),
+  ];
+
   return {
-    hip: [0, 93 - 19 * load + 5 * extend, -9 * load + 2 * extend],
-    pitch: 0.06 + 0.24 * load,
-    cameraPitch: 0.27,
-    yaw: 2.65,
-    feet: [[-15.5, 8, 5], [15.5, 8, -5]],
-    heel: 0.16 * extend,
+    across,
+    // The rig's head axis runs from the neck to the crown. A forward
+    // viewing vector would tip the head almost flat into the shoulders.
+    headAxis: unit([0.035, 1, 0.09 + 0.07 * load - 0.15 * drive]),
+    hip,
+    pitch,
+    shoulder,
+    cameraPitch: trainingCamera.pitch,
+    yaw: trainingCamera.yaw,
+    feet: [[-15, 8, 1], [15, 8, -10]],
+    footYaws: [0.18, 0.24],
+    heels: [0.23 * heelRise, 0.16 * heelRise],
     wrists: [shootingHand, guideHand],
-    shootingGrip: interpolate([0, 0.91, 0.41], [0, -0.62, 0.78], transition(time, 1.12, 1.35)),
+    elbowGuides: [
+      direction(shootingElbow, [-0.08, 0, -1], elbowDrops),
+      direction(guideElbow, [0.08, 0, -1], lowerGuideArm),
+    ],
+    shoulderOffsets: [[0.8 * reach, 4.9 * reach, 4.8 * reach], [0, -0.3 * guideExit, 0]],
+    fingerCurls: [0.72 * fingersRelax + 0.38 * handRests, 0],
+    grips: [direction(shootingFingers, [0.06, -1, 0.06], handRests),
+      direction(guideFingers, [-0.06, -1, 0.10], lowerGuideArm)],
+    palmNormals: [direction(shootingNormal, [0.72, 0.02, 0.69], handRests),
+      direction(guideNormal, [-0.86, 0.05, 0.51], lowerGuideArm)],
     ball,
     gym: hoop,
     framingPoints: [[-91.5, 403.5, boardZ], [91.5, 403.5, boardZ]],
+  };
+}
+
+export const drillId = "oneDribbleFreeThrow";
+export const drillLeadIn = 1.40;
+export const drillDuration = drillLeadIn + duration;
+
+const dribbleStart = 0.34;
+const dribbleFloor = 0.65;
+const dribbleCatch = 0.98;
+const dribbleFallTime = dribbleFloor - dribbleStart;
+const dribbleFallSpeed = (ballRadius - 78 + 0.5 * gravity * dribbleFallTime ** 2) / dribbleFallTime;
+const gatherBall = ballAt(0);
+
+function drillBall(time) {
+  if (time < dribbleStart) {
+    return motionSegment(time, 0.05, dribbleStart, gatherBall, [-33, 78, 30],
+      still, [0, dribbleFallSpeed, 0], still, launchAcceleration);
+  }
+  if (time < dribbleFloor) {
+    const fall = time - dribbleStart;
+    return [-33, 78 + dribbleFallSpeed * fall - 0.5 * gravity * fall ** 2, 30];
+  }
+  if (time < dribbleCatch) {
+    const rise = time - dribbleFloor;
+    const riseTime = dribbleCatch - dribbleFloor;
+    const initialSpeed = (80 - ballRadius + 0.5 * gravity * riseTime ** 2) / riseTime;
+    return [-33, ballRadius + initialSpeed * rise - 0.5 * gravity * rise ** 2, 30];
+  }
+  return motionSegment(time, dribbleCatch, 1.30, [-33, 80, 30], gatherBall,
+    [0, (80 - ballRadius) / (dribbleCatch - dribbleFloor) - gravity * (dribbleCatch - dribbleFloor) / 2, 0]);
+}
+
+export function freeThrowDrillTargets(normalizedTime) {
+  const time = normalizedTime * drillDuration;
+  if (time >= drillLeadIn) return freeThrowTargets((time - drillLeadIn) / duration);
+
+  const pose = freeThrowTargets(0);
+  const ball = drillBall(time);
+  const catchReady = transition(time, 0.74, dribbleCatch);
+  const lower = transition(time, 0.08, 0.40) - transition(time, 0.79, 1.30);
+  const rightWrist = time < dribbleStart
+    ? [ball[0] - 1, ball[1] + 10, ball[2] - 3]
+    : time < dribbleCatch
+      ? interpolate([-34, 88, 27], [-34, 90, 27], catchReady)
+      : [ball[0] - 1, ball[1] + 10, ball[2] - 3];
+  const returnToShot = transition(time, dribbleCatch, 1.30);
+  const fingers = direction(pose.grips[0], [0.07, -0.59, 0.80], lower);
+  return {
+    ...pose,
+    ball,
+    hip: [pose.hip[0] - 2 * lower, pose.hip[1] - 6 * lower, pose.hip[2]],
+    shoulder: [pose.shoulder[0] - 2 * lower, pose.shoulder[1] - 6 * lower, pose.shoulder[2] + 4 * lower],
+    wrists: [
+      interpolate(interpolate(pose.wrists[0], rightWrist, transition(time, 0, 0.20)), pose.wrists[0], returnToShot),
+      interpolate(pose.wrists[1], [13, 103, 21], lower),
+    ],
+    grips: [fingers, pose.grips[1]],
+    palmNormals: [direction(pose.palmNormals[0], [0, -0.80, -0.60], lower * (1 - catchReady)), pose.palmNormals[1]],
+  };
+}
+
+export const formShotId = "teachingFormShot";
+export const formShotDuration = 3.2;
+
+const formStart = 254;
+const formRelease = [-16, 207, 299];
+const formFlightTime = 0.66;
+const formLaunchVelocity = rim.map((value, axis) => (value - formRelease[axis]) / formFlightTime);
+formLaunchVelocity[1] += gravity * formFlightTime / 2;
+const formFloorContact = (formLaunchVelocity[1] +
+  Math.sqrt(formLaunchVelocity[1] ** 2 + 2 * gravity * (formRelease[1] - ballRadius))) / gravity;
+const alignForm = (point) => [point[0], point[1], point[2] + formStart];
+
+export function formBallAt(time) {
+  if (time < setTime) return alignForm(ballAt(time));
+  if (time < release) {
+    return motionSegment(time, setTime, release, alignForm(setPoint), formRelease,
+      setVelocity, formLaunchVelocity, setAcceleration, launchAcceleration);
+  }
+  return flightBall(time - release, formRelease, formLaunchVelocity, formFloorContact);
+}
+
+function formWristAt(time) {
+  const axes = shootingHandAxes(time);
+  return handContact(formBallAt(time), axes.palm, axes.fingers);
+}
+
+const formReleaseWrist = formWristAt(release);
+const formWristBefore = formWristAt(release - wristStep);
+const formWristEarlier = formWristAt(release - 2 * wristStep);
+const formWristVelocity = formReleaseWrist.map(
+  (value, axis) => (3 * value - 4 * formWristBefore[axis] + formWristEarlier[axis]) / (2 * wristStep),
+);
+
+export function formShotTargets(normalizedTime) {
+  const time = normalizedTime * formShotDuration;
+  const pose = freeThrowTargets(time / duration);
+  const guide = [pose.hip[0] + 26, pose.hip[1] - 4, pose.hip[2] + 2];
+  const formWrist = time <= release ? formWristAt(time) : interpolate(
+    motionSegment(time, release, release + 0.18, formReleaseWrist,
+      formReleaseWrist.map((value, axis) => value + [0.4, 5.6, 3.6][axis]), formWristVelocity),
+    alignForm(pose.wrists[0]),
+    transition(time, release + 0.12, release + 0.42),
+  );
+  return {
+    ...pose,
+    hip: alignForm(pose.hip),
+    shoulder: alignForm(pose.shoulder),
+    feet: pose.feet.map(alignForm),
+    wrists: [formWrist, alignForm(guide)],
+    grips: [pose.grips[0], [0, -0.99, 0.14]],
+    palmNormals: [pose.palmNormals[0], [-0.86, 0.05, 0.51]],
+    elbowGuides: [pose.elbowGuides[0], [0.08, 0, -1]],
+    ball: formBallAt(time),
+    ballSpin: Math.max(0, time - release) * 12,
+  };
+}
+
+export const movingShotDurations = { topKeyPullUp: 4.4, catchStepShot: 4.3, wingCutShot: 4.8, fiveSpotShot: 15.0 };
+const topArcZ = trainingCourt.hoopZ - trainingCourt.threePointRadius;
+const movingShots = {
+  topKeyPullUp: { from: [0, topArcZ - 27], to: [-75, -127], plant: 1.02, jump: 0.45, flight: 0.99, dribble: true },
+  catchStepShot: { from: [228, -144], to: [180, -106], plant: 0.92, jump: 0.36, flight: 0.99, catch: true },
+  wingCutShot: { from: [245, 265], cut: [285, 210], to: [420, -21], plant: 1.42, jump: 0.38, flight: 1.04, catch: true },
+
+};
+
+const topSpot = [0, topArcZ - 15];
+const wingOffset = 510;
+const wingDepth = trainingCourt.hoopZ - Math.sqrt(trainingCourt.threePointRadius ** 2 - wingOffset ** 2) - 14;
+const fiveSpots = [[-684, 414], [-wingOffset, wingDepth], topSpot, [wingOffset, wingDepth], [684, 414]];
+
+export function movingShotTargets(id, normalizedTime) {
+  const duration = movingShotDurations[id];
+  const time = normalizedTime * duration;
+  if (id === "fiveSpotShot") {
+    const secondsPerSpot = duration / fiveSpots.length;
+    const index = Math.min(fiveSpots.length - 1, Math.floor(time / secondsPerSpot));
+    const spot = fiveSpots[index];
+    const shot = movingShotAt({ from: spot, to: spot, plant: 0.42, jump: 0.4, flight: 1.12 },
+      time - index * secondsPerSpot);
+    shot.framingPoints.push(...fiveSpots.map(([x, z]) => [x, 0, z]));
+    return shot;
+  }
+  return movingShotAt(movingShots[id], time);
+}
+
+function movingShotAt(drill, time) {
+  const { from, to, plant } = drill;
+  const liftStart = plant - 0.18;
+  const shotTime = release + (time - plant - drill.jump) * 1.85;
+  const shot = freeThrowTargets(Math.max(0, shotTime) / duration);
+  const planted = time >= plant;
+  const getToSpot = transition(time, 0.10, plant);
+  const path = drill.cut
+    ? time < 0.53 ? interpolate(from, drill.cut, transition(time, 0.06, 0.53))
+      : interpolate(drill.cut, to, transition(time, 0.53, plant))
+    : interpolate(from, to, getToSpot);
+  const translate = (point, height = 0) => [point[0] + path[0], point[1] + height, point[2] + path[1]];
+  const takeoff = plant + drill.jump - 0.10;
+  const landing = takeoff + 0.44;
+  const air = limit((time - takeoff) / (landing - takeoff));
+  const jump = 80 * air * (1 - air);
+  const releaseTime = plant + drill.jump;
+  const releaseAir = limit((releaseTime - takeoff) / (landing - takeoff));
+  const origin = [to[0] + releasePoint[0], releasePoint[1] + 80 * releaseAir * (1 - releaseAir), to[1] + releasePoint[2]];
+  const velocity = rim.map((value, axis) => (value - origin[axis]) / drill.flight);
+  velocity[1] += gravity * drill.flight / 2;
+  const floor = (velocity[1] + Math.sqrt(velocity[1] ** 2 + 2 * gravity * (origin[1] - ballRadius))) / gravity;
+  const pocket = [-14, 112, 38];
+  const phase = limit((time - liftStart) / (releaseTime - liftStart));
+  const setAt = releaseTime - 0.135;
+  const set = [to[0] - 16, 168, to[1] + 29];
+  const setSpeed = [0, 258, 110];
+  const held = time <= setAt
+    ? motionSegment(time, liftStart, setAt, translate(pocket), set, still, setSpeed)
+    : motionSegment(time, setAt, releaseTime, set, origin, setSpeed, velocity, still, launchAcceleration);
+  let ball = time < releaseTime ? held : flightBall(time - releaseTime, origin, velocity, floor);
+  if (time < liftStart) {
+    ball = translate(pocket);
+    if (drill.dribble) {
+      const dribble = limit((time - 0.22) / 0.60);
+      const touch = transition(dribble, 0, 0.20) - transition(dribble, 0.80, 1);
+      ball = translate([-14 - 30 * touch, 112 - (112 - ballRadius) * (1 - Math.abs(1 - 2 * dribble) ** 1.25), 38 + 8 * touch]);
+    } else if (drill.catch) {
+      const catchAmount = transition(time, liftStart - 0.36, liftStart);
+      const feed = [to[0] + (drill.cut ? -220 : 185), 123, to[1] + 125];
+      ball = interpolate(feed, ball, catchAmount);
+    }
+  }
+
+  const arms = shot.wrists.map((point) => translate(point, jump));
+  const length = (a, b) => Math.hypot(...a.map((v, axis) => v - b[axis]));
+  const contact = [[-4, -12, -6], [11, -1, -5]];
+  if (time < releaseTime) {
+    const rightTarget = contact[0].map((offset, axis) => ball[axis] + offset);
+    const gather = transition(time, liftStart - 0.115, liftStart);
+    arms[0] = time < liftStart && drill.dribble
+      ? interpolate([ball[0], Math.max(74, ball[1] + 9), ball[2] - 5], rightTarget, gather)
+      : rightTarget;
+    arms[1] = time < liftStart && drill.dribble
+      ? translate([25, 106, 20])
+      : contact[1].map((offset, axis) => ball[axis] + offset);
+    if (drill.catch && length(ball, translate(pocket)) > 46) {
+      arms[0] = translate([-20, 116, 34]);
+      arms[1] = translate([20, 116, 34]);
+    }
+  }
+  const feet = shot.feet.map((foot, i) => {
+    if (planted) return translate(foot, jump);
+    const stride = drill.cut ? 4.4 : 3.1;
+    const swing = Math.sin((time * stride + i * 0.5) * Math.PI * 2);
+    const walking = Math.sin(Math.PI * getToSpot) * 1;
+    return translate([foot[0], foot[1] + Math.max(0, swing) * walking * 12, foot[2] + swing * walking * 36]);
+  });
+  if (from === to && !planted) {
+    for (const [index, foot] of shot.feet.entries()) feet[index] = translate(foot);
+  }
+  const body = time < liftStart ? 0 : Math.min(1, phase * 3);
+  return {
+    ...shot,
+    hip: translate(interpolate([0, 82, -5], shot.hip, body), jump),
+    shoulder: translate(interpolate([0, 132, 8], shot.shoulder, body), jump),
+    feet,
+    wrists: arms,
+    ball,
+    ballSpin: Math.max(0, time - releaseTime) * 13,
+    framingPoints: [...shot.framingPoints, [from[0], 0, from[1]], [to[0], 0, to[1]]],
   };
 }

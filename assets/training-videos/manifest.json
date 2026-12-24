@@ -1,0 +1,190 @@
+{
+  "view": "rear",
+  "fps": 60,
+  "width": 1280,
+  "height": 960,
+  "clips": [
+    {
+      "id": "free-throw-routine",
+      "drill": "Repeatable free-throw routine",
+      "coverage": "one complete rep",
+      "file": "free-throw-routine.mp4",
+      "duration": 5
+    },
+    {
+      "id": "close-range-release",
+      "drill": "Close-range release progression",
+      "coverage": "one close-range shooting-hand rep",
+      "file": "close-range-release.mp4",
+      "duration": 3.2
+    },
+    {
+      "id": "weak-hand-low-dribble",
+      "drill": "Weak-hand control",
+      "coverage": "left-hand low-to-waist-high dribbles",
+      "file": "weak-hand-low-dribble.mp4",
+      "duration": 3.65
+    },
+    {
+      "id": "change-of-direction",
+      "drill": "Change-of-direction series",
+      "coverage": "crossover component",
+      "file": "change-of-direction.mp4",
+      "duration": 3.3
+    },
+    {
+      "id": "wall-target-chest-pass",
+      "drill": "Wall target passing",
+      "coverage": "chest-pass component",
+      "file": "wall-target-chest-pass.mp4",
+      "duration": 3
+    },
+    {
+      "id": "dribble-into-pass",
+      "drill": "Dribble into a pass",
+      "coverage": "one solo dribble-and-pass rep",
+      "file": "dribble-into-pass.mp4",
+      "duration": 3.8
+    },
+    {
+      "id": "top-of-key-pull-up",
+      "drill": "One-dribble pull-up",
+      "coverage": "top-of-key one-dribble pull-up",
+      "file": "top-of-key-pull-up.mp4",
+      "duration": 4.4
+    },
+    {
+      "id": "footwork-into-catch",
+      "drill": "Footwork into the catch",
+      "coverage": "one step-in catch-and-shoot rep",
+      "file": "footwork-into-catch.mp4",
+      "duration": 4.3
+    },
+    {
+      "id": "cut-into-shot",
+      "drill": "Cut into your shot",
+      "coverage": "one block-to-wing cut and shot",
+      "file": "cut-into-shot.mp4",
+      "duration": 4.8
+    },
+    {
+      "id": "five-spot-range",
+      "drill": "Five-spot range practice",
+      "coverage": "five perimeter locations, one shot at each",
+      "file": "five-spot-range.mp4",
+      "duration": 15
+    },
+    {
+      "id": "contain-and-recover",
+      "drill": "Contain and recover",
+      "coverage": "solo lateral footwork",
+      "file": "contain-and-recover.mp4",
+      "duration": 2.55
+    },
+    {
+      "id": "controlled-closeout",
+      "drill": "Controlled closeout",
+      "coverage": "solo closeout footwork",
+      "file": "controlled-closeout.mp4",
+      "duration": 3.35
+    },
+    {
+      "id": "limited-space-one-on-one",
+      "drill": "Limited-space one-on-one",
+      "coverage": "one attack against a guided defender",
+      "file": "limited-space-one-on-one.mp4",
+      "duration": 4
+    },
+    {
+      "id": "alternate-side-finish",
+      "drill": "Alternate-side finishes",
+      "coverage": "one outside-hand finish from each side",
+      "file": "alternate-side-finish.mp4",
+      "duration": 7.4
+    },
+    {
+      "id": "catch-and-finish",
+      "drill": "Catch and finish",
+      "coverage": "catch, read the defender, and finish",
+      "file": "catch-and-finish.mp4",
+      "duration": 4
+    },
+    {
+      "id": "pivot-into-finish",
+      "drill": "Pivot into a finish",
+      "coverage": "one low-block pivot and finish",
+      "file": "pivot-into-finish.mp4",
+      "duration": 4
+    },
+    {
+      "id": "two-on-one-read",
+      "drill": "Two-on-one read",
+      "coverage": "defender commits, then pass",
+      "file": "two-on-one-read.mp4",
+      "duration": 4
+    },
+    {
+      "id": "v-cut-l-cut",
+      "drill": "V-cut and L-cut footwork",
+      "coverage": "consecutive V-cut and L-cut",
+      "file": "v-cut-l-cut.mp4",
+      "duration": 4
+    },
+    {
+      "id": "pass-cut-fill",
+      "drill": "Pass, cut and fill",
+      "coverage": "pass to wing, basket cut, fill the corner",
+      "file": "pass-cut-fill.mp4",
+      "duration": 4
+    },
+    {
+      "id": "drive-and-relocate",
+      "drill": "Drive and relocate",
+      "coverage": "relocate to the corner passing window",
+      "file": "drive-and-relocate.mp4",
+      "duration": 4
+    },
+    {
+      "id": "help-and-recover",
+      "drill": "Help and recover",
+      "coverage": "show help on penetration, recover on the kick-out",
+      "file": "help-and-recover.mp4",
+      "duration": 4
+    },
+    {
+      "id": "advantage-two-on-one",
+      "drill": "Advantage two-on-one",
+      "coverage": "defender takes the pass, then finish",
+      "file": "advantage-two-on-one.mp4",
+      "duration": 4
+    },
+    {
+      "id": "guided-closeout-read",
+      "drill": "Guided closeout read",
+      "coverage": "drive past an aggressive closeout",
+      "file": "guided-closeout-read.mp4",
+      "duration": 4
+    },
+    {
+      "id": "transition-advantage",
+      "drill": "Transition advantage",
+      "coverage": "two attackers advance and pass ahead",
+      "file": "transition-advantage.mp4",
+      "duration": 4
+    },
+    {
+      "id": "find-and-secure",
+      "drill": "Find and secure",
+      "coverage": "establish inside position and secure the miss",
+      "file": "find-and-secure.mp4",
+      "duration": 4
+    },
+    {
+      "id": "read-the-miss",
+      "drill": "Read the miss",
+      "coverage": "track the miss across the lane and secure it",
+      "file": "read-the-miss.mp4",
+      "duration": 4
+    }
+  ]
+}

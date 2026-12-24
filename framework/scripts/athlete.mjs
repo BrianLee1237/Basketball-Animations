@@ -215,7 +215,7 @@ export function palette({ hip, shoulder, face, across, headAcross = across, limb
   if (shoulder[1] < 16 && face[2] < -0.9) neck[1] = Math.max(neck[1], 12.6);
   const head = add(neck, mul(face, 10.7));
   const model = { trunk: basis(hip, shoulder, across), head: basis(neck, head, headAcross) };
-  for (const { s, pelvis, knee, foot, shoulderP, elbow, wrist, load, grip, handBase } of limbs) {
+  for (const { s, pelvis, knee, foot, shoulderP, elbow, wrist, load, grip, handBase, palmNormal } of limbs) {
     const k = s > 0 ? "_l" : "_r";
     model["thigh" + k] = align(pelvis, knee, across, ahead);
     model["calf" + k] = align(knee, foot, across, ahead);
@@ -223,24 +223,40 @@ export function palette({ hip, shoulder, face, across, headAcross = across, limb
     const dir = unit(sub(wrist, elbow));
     const planted = grip && wrist[1] <= 5.1;
     const base =
-      handBase || (planted ? [wrist[0], 3.6, wrist[2]] : sub(wrist, mul(dir, load || grip ? 6 : 4.5)));
+      handBase || (palmNormal ? wrist : planted ? [wrist[0], 3.6, wrist[2]] : sub(wrist, mul(dir, load || grip ? 6 : 4.5)));
     model["lowerarm" + k] = align(elbow, base, across, along);
-    model["hand" + k] = align(base, add(base, mul(grip || dir, load ? 5.8 : 8.8)), across, along);
+    const fingers = unit(grip || dir);
+    const handEnd = add(base, mul(fingers, load ? 5.8 : 8.8));
+    if (palmNormal) {
+      const normal = projectAxis(palmNormal, fingers);
+      model["hand" + k] = basis(base, handEnd, mul(cross(fingers, normal), -s));
+    } else {
+      model["hand" + k] = align(base, handEnd, across, along);
+    }
   }
   return model;
 }
-export function human(pose, project, view, tri, orb, tube) {
-  const model = palette(pose);
-  const { face, across } = pose,
-    head = add(model.head[0], model.head[1]);
+export function human(pose, project, view, tri, orb, tube, model = palette(pose)) {
+  const [, headAxis, headRight, F] = model.head;
+  const head = add(model.head[0], model.head[1]);
+  const curls = pose.limbs.map((limb) => limb.fingerCurl ?? 0);
   for (const [i, bind] of data) {
     const p = pts[i];
     p.fill(0);
     for (const [k, w, a, b, c] of bind) {
       const m = model[k];
       const hand = k.startsWith("hand");
-      const d = hand ? Math.min(a, 1.62) : a;
-      for (let j = 0; j < 3; j++) p[j] += w * (m[0][j] + m[1][j] * d + m[2][j] * b + m[3][j] * c);
+      let d = hand ? Math.min(a, 1.62) : a;
+      let palmDepth = c;
+      const curl = hand ? curls[k.endsWith("_r") ? 0 : 1] : 0;
+      if (curl > 0 && d > 0.80) {
+        const length = (d - 0.80) * Math.hypot(...m[1]);
+        const angle = curl * (d - 0.80);
+        d = 0.80 + (d - 0.80) * Math.sin(angle) / angle;
+        const side = k.endsWith("_r") ? 1 : -1;
+        palmDepth -= side * length * 2 * Math.sin(angle / 2) ** 2 / angle;
+      }
+      for (let j = 0; j < 3; j++) p[j] += w * (m[0][j] + m[1][j] * d + m[2][j] * b + m[3][j] * palmDepth);
     }
     if (p[1] < 0.45) p[1] = 0.45;
   }
@@ -274,8 +290,7 @@ export function human(pose, project, view, tri, orb, tube) {
     projected[i] = v;
   }
   for (const [i, j, k, col] of tris) tri(projected[i], projected[j], projected[k], col);
-  const F = model.head[3],
-    hp = (x, y, z) => add(head, add(mul(across, x), add(mul(face, y), mul(F, z))));
+  const hp = (x, y, z) => add(head, add(mul(headRight, x), add(mul(unit(headAxis), y), mul(F, z))));
   for (const sign of [-1, 1]) {
     const p = hp(eye[0] * 10 * sign, 4.05, 8.22);
     orb(p, 1.04, [185, 171, 154], 0.46, 0.87);
@@ -341,6 +356,7 @@ export function rigFrames(poses, cut = false) {
       }
     }
     if (
+      (key.startsWith("hand") && poses.some((pose) => pose.limbs.some((limb) => limb.palmNormal))) ||
       !bones.some(
         (b, i) => dot(b[2], bones[(i + N - 1) % N][2]) < (parent ? 0.825 : 0.93) || dot(b[2], b[2]) < 0.99,
       )

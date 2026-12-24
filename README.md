@@ -30,3 +30,44 @@ For a headless Linux EGL context, set `GL_BACKEND=egl`. For a single still, set 
 ## Framework credit
 
 The rig, motion engine, renderer, and required asset inputs were copied with the maintainer's permission from [vtattala/swysh-workout-animations at 1c61edd](https://github.com/vtattala/swysh-workout-animations/tree/1c61eddfdef21969b920bd936419c8ff8db2a169). The MakeHuman MPFB inputs in `framework/athlete/` are covered by the [upstream CC0 asset notice](https://github.com/makehumancommunity/mpfb2/blob/30c159e4632ce72a6c0c6ec9650987cf432608cc/LICENSE.ASSETS.md).
+
+## Generate training images
+
+Use Node.js 22.2 or later. The image path runs the studio’s software renderer and uses the same Swysh athlete mesh and motion system. It writes PNGs and an ordered JSON manifest under `dist/images/`.
+
+```sh
+# Generate the full free-throw sequence
+node scripts/studio.mjs image
+
+# Generate a single pose with a close view of the shooting form
+node scripts/studio.mjs image --drill free-throw --moment release --framing athlete
+
+# Generate a dribbling sequence in portrait format
+node scripts/studio.mjs image --drill low-dribble --size 1200x1600
+```
+
+| Drill | Moments |
+| --- | --- |
+| `free-throw` | setup, set, release, follow-through, swish |
+| `form-shooting` | setup, lift, release, follow-through |
+| `low-dribble` | stance, push, bounce, recover |
+| `chest-pass` | setup, extend, release, follow-through |
+| `defensive-slide` | stance, push-off, slide, recover |
+
+Training images use a rear camera. Use `--framing court\|athlete` to switch between a wide view and a close view. The default output is 1600 × 1200. Each drill keeps the same framing between poses so the images can be used as a step-by-step sequence.
+
+The free-throw demonstration uses a modest shooting-foot lead, a compact set point, and a one-handed release. The stance and timing references are [Jr. NBA’s free-throw guide](https://www.jrnbaleagues.com/resources/how-to-shoot-a-free-throw/), [Jr. NBA’s shooting fundamentals](https://jr.nba.com/shooting/), and [reporting on Stephen Curry’s free-throw routine](https://www.sfchronicle.com/warriors/article/How-Warriors-Steph-Curry-became-the-best-15837363.php). The rig checks measure the authored animation’s joint positions and release timing.
+
+To export the full one-dribble free-throw drill, run `node scripts/studio.mjs export oneDribbleFreeThrow`. Pass the same motion name to the `render` command to bake the video on a compatible renderer.
+
+## Generate training-plan videos
+
+`node scripts/training-videos.mjs` renders the training-plan clips with the original Swysh athlete at 1280 × 960 and 60 fps from a fixed rear camera. This uses the software renderer and needs FFmpeg with libx264. Set `FFMPEG` to an executable path if it is outside your PATH.
+
+Pass clip IDs to render just those movements. Use `--help` to list them. Find the silent MP4s and JSON manifest in `dist/training-videos/`. The manifest records the training-plan drill name and the part of the drill demonstrated by each clip. The approved free throw and one-hand form shot are copied from `assets/training-videos/` so a batch run preserves the reviewed clips. [The video catalog](scripts/training-video-catalog.mjs) defines the mappings.
+
+### Court movement references
+
+- The top-of-key pull-up starts outside the arc and moves to a balanced midrange stop. [Jr. NBA one-dribble shooting progression](https://jr.nba.com/basketball-practice-plans/starter/page/10/) · [CJ McCollum pull-up demonstration](https://www.youtube.com/watch?v=Auzwv0cDHIc)
+- Defensive slides use short lateral steps, a low base, and active arms. [USA Basketball Youth Development Guidebook](https://bournema.myrec.com/documents/usa_basketball_youth_development_guidebook.pdf#page=56) · [Jr. NBA defensive stance](https://jr.nba.com/basketball-practice-plans/rookie/page/4/#)
+- Partner animations illustrate one representative read or footwork sequence. [Jr. NBA passing and cutting](https://jr.nba.com/basketball-practice-plans/rookie/page/4/) · [Jr. NBA two-on-one shooting](https://jr.nba.com/basketball-practice-plans/all-star/page/6/) · [Jr. NBA box-out demonstration](https://www.youtube.com/watch?v=J6QmHTVdKKc)

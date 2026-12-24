@@ -1,11 +1,14 @@
 {
   "name": "basketball-animations",
   "private": true,
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22.2"
+  },
   "scripts": {
     "setup": "node scripts/studio.mjs setup",
     "export": "node scripts/studio.mjs export",
     "render": "node scripts/studio.mjs render",
-    "test": "node --test"
+    "test": "node --test",
+    "image": "node scripts/studio.mjs image"
   }
 }

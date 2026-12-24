@@ -1,3 +1,5 @@
+import { courtDrillDurations } from "../../scripts/court-drills.mjs";
+import { fundamentalDurations } from "../../scripts/fundamentals.mjs";
 import { performance as bscMotion, motionTime, cut } from "./performance.mjs";
 import { readFileSync as readIndex } from "node:fs";
 const bscIndex = new Map(
@@ -7,10 +9,15 @@ const bscIndex = new Map(
 );
 import { target, seconds, exercises } from "./strength-motion.mjs";
 import { choreography } from "./court-motion.mjs";
-import { shotId, duration as shotDuration } from "../../scripts/shooting.mjs";
+import { shotId, drillId, drillDuration, formShotId, formShotDuration, movingShotDurations, trainingCourt, duration as shotDuration } from "../../scripts/shooting.mjs";
 const courtDurations = {
   [shotId]: shotDuration,
+  [drillId]: drillDuration,
   sideV: 1.1,
+  [formShotId]: formShotDuration,
+  ...fundamentalDurations,
+  ...movingShotDurations,
+  ...courtDrillDurations,
   frontV: 1.2,
   orbit: 2,
   hesitate: 2.3,
@@ -131,7 +138,7 @@ const courtDurations = {
   rollcalf: 3.45,
   rollham: 3.65,
 };
-import { human } from "./athlete.mjs";
+import { human, rigFrames } from "./athlete.mjs";
 // Original motion and court; CC0 MakeHuman base. Run node scripts/prepare-athlete.mjs first.
 // FFMPEG=/path/to/ffmpeg node scripts/render-drills.mjs [exercise ...]
 import { spawn, spawnSync } from "node:child_process";
@@ -140,9 +147,8 @@ import { once } from "node:events";
 const dir = process.env.OUTPUT || "assets/workouts";
 mkdirSync(dir, { recursive: true });
 const encoder = process.env.FFMPEG || "ffmpeg";
-const W = 1088,
-  H = 816,
-  TAU = Math.PI * 2;
+let W = 1088, H = 816;
+const TAU = Math.PI * 2;
 const { cos, sin, max, min, sqrt, abs } = Math;
 const add = (a, b) => a.map((v, i) => v + b[i]),
   mul = (a, k) => a.map((v) => v * k),
@@ -161,9 +167,11 @@ const fabric = [190, 230, 60],
   black = [19, 23, 29],
   bell = [255, 104, 43];
 const skinTone = [166, 96, 67];
-const depth = new Float32Array(W * H);
-export const buf = Buffer.alloc(W * H * 3);
+let depth = new Float32Array(W * H);
+export let buf = Buffer.alloc(W * H * 3);
 let project, view;
+const opponentFabric = [235, 123, 89];
+let defenderJersey = false;
 function tri(a, b, c, col) {
   const [x, y] = a,
     dx = b[0] - x,
@@ -204,6 +212,9 @@ function tri(a, b, c, col) {
           rgb = [185 * fold, 224 * fold, 64 * fold];
           if (y > 4.78 && y < 4.98 && abs(dx - (y - 4.78)) < 0.22) rgb = black;
         }
+      }
+      if (defenderJersey && ((rgb[1] > rgb[0] * 1.14 && rgb[2] < rgb[0] * 0.7) || rgb === fabric)) {
+        rgb = opponentFabric;
       }
       for (let h = 0; h < 3; h++) buf[3 * k + h] = min(255, rgb[h] * shade + gloss);
     }
@@ -261,9 +272,8 @@ const tube = (a, b, r, col, r2 = r) =>
   );
 
 let lastCourtKey, background;
-function court(yaw, span, center, shift, line) {
-  const angle = 0.157,
-    scale = H / span;
+function court(yaw, span, center, shift, line, angle = 0.157) {
+  const scale = H / span;
   view = [-sin(yaw) * cos(angle), sin(angle), cos(yaw) * cos(angle)];
   const horizontal = [cos(yaw), 0, sin(yaw)],
     vertical = cross(view, horizontal);
@@ -273,7 +283,7 @@ function court(yaw, span, center, shift, line) {
     dot(view, p),
   ];
   depth.fill(-Infinity);
-  const cache = [yaw, span, center, shift, line].join("/");
+  const cache = [W, H, yaw, span, center, shift, line, angle].join("/");
   if (lastCourtKey === cache) {
     background.copy(buf);
     return;
@@ -300,6 +310,87 @@ function court(yaw, span, center, shift, line) {
     }
   background = Buffer.from(buf);
 }
+function trainingFloor(camera) {
+  const { freeThrowZ, baselineZ, laneHalfWidth, circleRadius, sidelineX,
+    threePointRadius, cornerThreeX, hoopZ } = trainingCourt;
+  const threePointJoin = hoopZ - Math.sqrt(threePointRadius ** 2 - cornerThreeX ** 2);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 3;
+      const wallLight = Math.exp(-((x / W - 0.42) ** 2 * 4 + (y / H - 0.48) ** 2 * 5));
+      const floorPoint = camera.floorAt(x, y);
+      let floor = 0;
+      let wood = 0;
+      let line = false;
+      if (floorPoint) {
+        const [px, , pz] = floorPoint;
+        const absX = Math.abs(px);
+        floor = Math.min(1, Math.max(0, (baselineZ + 150 - pz) / 45));
+        const grainRow = Math.floor(px / 19);
+        const grain = 3 * sin(pz * 0.096 + grainRow * 2.7) + 3 * sin(grainRow * 5.3);
+        const seam = Math.abs(px / 19 - Math.round(px / 19)) < 0.025 ? 5 : 0;
+        const inLane = pz >= freeThrowZ && pz <= baselineZ && absX <= laneHalfWidth;
+        const laneEdge = pz >= freeThrowZ && pz <= baselineZ && Math.abs(absX - laneHalfWidth) < 2.54;
+        const stripe = Math.abs(pz - freeThrowZ) < 2.54 && absX <= laneHalfWidth;
+        const arc = pz <= freeThrowZ && Math.abs(Math.hypot(px, pz - freeThrowZ) - circleRadius) < 2.54;
+        const baseline = Math.abs(pz - baselineZ) < 2.54 && absX <= sidelineX;
+        const sideline = pz <= baselineZ && Math.abs(absX - sidelineX) < 2.54;
+        const threePointArc = pz <= threePointJoin && Math.abs(Math.hypot(px, pz - hoopZ) - threePointRadius) < 2.54;
+        const cornerThree = pz >= threePointJoin && pz <= baselineZ && Math.abs(absX - cornerThreeX) < 2.54;
+        line = laneEdge || stripe || arc || baseline || sideline || threePointArc || cornerThree;
+        wood = (inLane ? 89 : 135) + 42 * Math.exp(-Math.hypot(px * 0.65, pz - 65) / 520) + grain - seam;
+      }
+      buf[i] = (20 + 20 * wallLight) * (1 - floor) + (line ? 222 : wood * 1.04) * floor;
+      buf[i + 1] = (26 + 23 * wallLight) * (1 - floor) + (line ? 225 : wood * 0.78) * floor;
+      buf[i + 2] = (40 + 24 * wallLight) * (1 - floor) + (line ? 222 : wood * 0.55) * floor;
+    }
+  }
+  background = Buffer.from(buf);
+}
+
+function trainingCameraFor(points, yaw, pitch, padding) {
+  const right = [cos(yaw), 0, sin(yaw)];
+  const outward = [-sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)];
+  const up = cross(outward, right);
+  const target = [0, 165, 100];
+  const nearest = Math.max(...points.map((point) => dot(sub(point, target), outward)));
+  const cameraDistance = Math.max(1050, nearest + 400);
+  const eye = add(target, mul(outward, cameraDistance));
+  const projectPoint = (point) => {
+    const delta = eye.map((value, axis) => point[axis] - value);
+    const distance = -dot(delta, outward);
+    return [dot(delta, right) / distance, dot(delta, up) / distance, -distance];
+  };
+  const coordinates = points.map(projectPoint);
+  const horizontal = coordinates.map(([x]) => x);
+  const vertical = coordinates.map(([, y]) => y);
+  const bounds = (values) => [Math.min(...values), Math.max(...values)];
+  const [left, rightEdge] = bounds(horizontal);
+  const [bottom, top] = bounds(vertical);
+  const shift = (left + rightEdge) / 2;
+  const center = (bottom + top) / 2;
+  const focal = Math.min(W / (rightEdge - left + 2 * padding / cameraDistance),
+    H / (top - bottom + 2 * padding / cameraDistance));
+  return {
+    outward,
+    project(point) {
+      const [x, y, z] = projectPoint(point);
+      return [W / 2 + focal * (x - shift), H / 2 - focal * (y - center), z];
+    },
+    floorAt(x, y) {
+      const vertical = center + (H / 2 - y) / focal;
+      const horizontal = shift + (x - W / 2) / focal;
+      const yDirection = -outward[1] + up[1] * vertical;
+      if (yDirection >= -0.000001) return null;
+      const distance = -eye[1] / yDirection;
+      return [
+        eye[0] + distance * (-outward[0] + up[0] * vertical + right[0] * horizontal),
+        0,
+        eye[2] + distance * (-outward[2] + up[2] * vertical + right[2] * horizontal),
+      ];
+    },
+  };
+}
 function weight(p, axis = front) {
   const point = (v) => add(p, mul(axis, v));
   tube(point(-13), point(13), 1.8, shoe);
@@ -315,11 +406,12 @@ function bend(a, b, guide, length) {
   const plane = unit(sub(guide, mul(n, dot(n, guide))));
   return add(mid(a, b), mul(plane, sqrt(max(0, length ** 2 - dot(delta, delta) / 4))));
 }
-function sneaker({ foot, heel = 0 }) {
-  const toe = [0, -sin(heel), cos(heel)],
-    sole = [0, -cos(heel), -sin(heel)];
+function sneaker({ foot, heel = 0, yaw = 0 }) {
+  const toe = [sin(yaw) * cos(heel), -sin(heel), cos(yaw) * cos(heel)],
+    sole = [-sin(yaw) * sin(heel), -cos(heel), -cos(yaw) * sin(heel)],
+    lateral = [cos(yaw), 0, -sin(yaw)];
 
-  const at = (x, h, z) => add(add(add(foot, [x, 0, 0]), mul(sole, h)), mul(toe, z));
+  const at = (x, h, z) => add(add(add(foot, mul(lateral, x)), mul(sole, h)), mul(toe, z));
   solid(
     at(0, 1, -6),
     at(0, 2, 18),
@@ -354,7 +446,7 @@ function sneaker({ foot, heel = 0 }) {
   }
   for (let j = 4; j < 11; j += 2) tube(at(-3, -2, j), at(3, -2, j), 0.47, dark);
 }
-function basketball(ball, med) {
+function basketball(ball, med, spin = 0) {
   if (ball) {
     orb(ball, 11.8, med ? [92, 129, 175] : [225, 96, 24]);
     for (const [a, b] of [
@@ -362,7 +454,10 @@ function basketball(ball, med) {
       [side, up],
       [up, front],
     ]) {
-      const seam = (t) => add(ball, add(mul(a, 11.78 * cos(t)), mul(b, 11.78 * sin(t))));
+      const seam = (t) => {
+        const [x, y, z] = add(mul(a, 11.78 * cos(t)), mul(b, 11.78 * sin(t)));
+        return add(ball, [x, y * cos(spin) - z * sin(spin), y * sin(spin) + z * cos(spin)]);
+      };
       for (let j = 0; j < 24; j++) tube(seam((j * TAU) / 24), seam(((j + 1) * TAU) / 24), 0.29, black);
     }
   }
@@ -377,7 +472,23 @@ function shadeContact(p, amount) {
       for (let h = 0; h < 3; h++) buf[3 * k + h] *= f;
     }
 }
-function drawPose(pose) {
+function drawBox(origin, width, height, depth, color) {
+  const size = [width, height, depth];
+  for (const [i, j, k] of [[0, 1, 2], [1, 2, 0], [2, 0, 1]]) {
+    for (const side of [-1, 1]) {
+      const face = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => {
+        const point = [...origin];
+        point[i] += size[i] * a * 0.5;
+        point[j] += size[j] * b * 0.5;
+        point[k] += size[k] * side * 0.5;
+        return [...project(point), k === 1 ? 1.32 : k === 0 ? 0.65 : 0.88, 1];
+      });
+      tri(face[0], face[1], face[2], color);
+      tri(face[0], face[2], face[3], color);
+    }
+  }
+}
+function drawPose(pose, model) {
   for (const leg of pose.limbs) {
     shadeContact(leg.foot, 0.74 * Math.exp(-Math.max(0, leg.foot[1] - 11) / 14));
     if (leg.wrist[1] < 15) shadeContact(leg.wrist, 0.62);
@@ -388,37 +499,8 @@ function drawPose(pose) {
     sneaker(leg);
     if (leg.load) weight(leg.wrist, leg.load);
   }
-  for (const p of pose.balls) basketball(p, pose.med);
-  for (const {
-    o: [x, y, z],
-    w,
-    h,
-    d,
-  } of pose.props ?? []) {
-    for (const [i, j, k] of [
-      [0, 1, 2],
-      [1, 2, 0],
-      [2, 0, 1],
-    ])
-      for (const s of [-1, 1]) {
-        const face = [];
-        for (const [a, b] of [
-          [-1, -1],
-          [1, -1],
-          [1, 1],
-          [-1, 1],
-        ]) {
-          const p = [x, y, z],
-            size = [w, h, d];
-          p[i] += size[i] * a * 0.5;
-          p[j] += size[j] * b * 0.5;
-          p[k] += s * size[k] * 0.5;
-          face.push([...project(p), k === 1 ? 1.32 : k === 0 ? 0.65 : 0.88, 1]);
-        }
-        tri(face[0], face[1], face[2], skin);
-        tri(face[0], face[2], face[3], skin);
-      }
-  }
+  for (const p of pose.balls) basketball(p, pose.med, pose.ballSpin);
+  for (const { o, w, h, d } of pose.props ?? []) drawBox(o, w, h, d, skin);
   for (const [a, b, r = 0.95, aspect] of pose.lines ?? []) {
     if (aspect)
       solid(
@@ -436,7 +518,9 @@ function drawPose(pose) {
     else tube(a, b, r, r === 8 ? [85, 157, 139] : r > 1 ? skin : bell);
   }
 
-  human(pose, project, view, tri, orb, tube);
+  defenderJersey = Boolean(pose.defending);
+  human(pose, project, view, tri, orb, tube, model);
+  defenderJersey = false;
 }
 import { coachPose } from "./coach-rig.mjs";
 
@@ -1266,6 +1350,7 @@ const args = process.argv.slice(2);
 // Do not play a landing backwards. Dissolve the reset for drills that travel, switch feet or release a ball.
 export const resetCuts = new Set([
   shotId,
+  drillId,
   ...[...bscIndex].filter(([, n]) => cut(n)).map(([id]) => id),
   ...Array.from(exercises)
     .filter(([, r]) => ["jump", "sprint"].includes(r[2]) || (r[2] === "carry" && r[4] !== "march"))
@@ -1300,7 +1385,49 @@ export const resetCuts = new Set([
   "stick",
   "broad",
 ]);
-// This rasterizer is for pose debugging only. Never overwrite the shaded studio assets with it.
+const trainingMaterials = { 9: [226, 230, 225], 17: [64, 74, 86], 19: [236, 96, 38] };
+
+export function* trainingFrames({ motion, moments, yaw, pitch, width, height, framing, framingPhases, showThreePointLine = false, padding = framing === "court" ? 19 : 34 }) {
+  const poses = new Map(framingPhases.map((phase) => [phase, figure(motion, phase, true)]));
+  W = width;
+  H = height;
+  depth = new Float32Array(W * H);
+  buf = Buffer.alloc(W * H * 3);
+
+  const points = [...poses.values()].flatMap((pose) => [
+    pose.hip, pose.shoulder, add(pose.shoulder, [0, 34, 0]),
+    ...pose.limbs.flatMap((limb) => [limb.foot, limb.knee, limb.elbow, limb.wrist]),
+    ...pose.balls.filter((ball) => framing === "court" || Math.hypot(...sub(ball, pose.hip)) < 165),
+    ...(framing === "court" ? pose.framingPoints ?? [] : []),
+  ]);
+  if (showThreePointLine) points.push([0, 0, trainingCourt.hoopZ - trainingCourt.threePointRadius]);
+  const camera = trainingCameraFor(points, yaw, pitch, padding);
+  view = camera.outward;
+  project = camera.project;
+  trainingFloor(camera);
+
+  const models = rigFrames([...poses.values()], true);
+  const modelByPhase = new Map([...poses.keys()].map((phase, index) => [phase, models[index]]));
+  for (const moment of moments) {
+    const pose = poses.get(moment.phase);
+    depth.fill(-Infinity);
+    background.copy(buf);
+    for (const [type, ...part] of pose.gym ?? []) {
+      if (type === "box") {
+        const [origin, width, height, depth, material] = part;
+        if (origin[1] > 1) drawBox(origin, width, height, depth, trainingMaterials[material] ?? dark);
+      } else if (type === "tube") {
+        const [from, to, radius, material] = part;
+        tube(from, to, radius, trainingMaterials[material] ?? dark);
+      }
+    }
+    for (const partner of pose.partners ?? []) drawPose(partner);
+    drawPose(pose, modelByPhase.get(moment.phase));
+    yield { moment, pixels: buf };
+  }
+}
+
+ // This rasterizer also supplies the dedicated training stills. Never overwrite the shaded studio assets with it.
 if (!process.env.CHECK_MOTION && (!process.env.OUTPUT || dir === "assets/workouts")) {
   throw new Error(
     "Use scripts/studio.mjs and scripts/studio.py to render the workout library. For a diagnostic export, set OUTPUT to a separate directory.",

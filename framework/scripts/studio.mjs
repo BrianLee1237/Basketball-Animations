@@ -1,4 +1,4 @@
-import { shotId } from "../../scripts/shooting.mjs";
+import { shotId, drillId } from "../../scripts/shooting.mjs";
 import { shoeFrame, shells } from "./foot-rig.mjs";
 // Offline rig + props. Coordinates in cm, Y up; the trainer faces +Z.
 import { writeFileSync } from "node:fs";
@@ -113,7 +113,7 @@ const equipment = (id, p, m) => {
       sphere(atGrip(1, 0.65, -3.2), 1.08, 16);
     }
   }
-  for (const b of p.balls ?? []) sphere(b, 11.8, id === shotId ? 20 : 10);
+  for (const b of p.balls ?? []) sphere(b, 11.8, id === shotId || id === drillId ? 20 : 10);
   for (const { o, w, h, d } of p.props ?? []) box(o, w, h, d, h > 110 ? 12 : 6);
   for (const [a, b, r = 0.95, aspect = 1] of p.lines ?? [])
     tube(a, b, r, r > 10 ? 6 : r > 1 ? 7 : 5, r * aspect);
