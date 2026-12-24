@@ -77,6 +77,7 @@ export function choreography(id, t, bend) {
     scene = targets.partners ? targets : undefined;
     for (const [index, limb] of limbs.entries()) {
       limb.pelvis = targets.pelvis?.[index];
+      limb.kneeGuide = targets.kneeGuides?.[index];
       limb.foot = targets.feet[index];
       limb.heel = targets.heels?.[index] ?? 0;
       limb.elbow = targets.elbows?.[index];
@@ -831,7 +832,7 @@ export function choreography(id, t, bend) {
     Object.assign(p, { shoulderP, pelvis });
     p.foot[1] = max(p.foot[1], 7.55 * abs(cos(p.heel)) + max(-6 * sin(p.heel), 18 * sin(p.heel)));
     const kneeGuide = shot ? [sin(p.yaw) + s * 0.12, 0, cos(p.yaw)] : [s * 0.11, 0, 1];
-    p.knee ??= bend(pelvis, p.foot, kneeGuide, 44.6);
+    p.knee ??= bend(pelvis, p.foot, p.kneeGuide ?? kneeGuide, 44.6);
     p.wrist ??= add(shoulderP, [s * 11, -50, 20]);
     const d = sub(p.wrist, shoulderP);
     // Ease into full extension. A hard clamp makes the elbow snap straight
