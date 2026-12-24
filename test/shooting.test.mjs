@@ -241,3 +241,22 @@ test("partner scenarios produce finite poses and an opposing player where requir
   }
   assert.equal(courtDrillTargets("twoOnOneRead", 0.35).partners.filter((pose) => pose.defending).length, 1);
 });
+
+test("pull-up guide hand gathers smoothly without a one-frame elbow flare", async () => {
+  const { movingShotTargets, movingShotDurations } = await import("../scripts/shooting.mjs");
+  const id = "topKeyPullUp";
+  const at = (t) => movingShotTargets(id, t / movingShotDurations[id]);
+  const start = at(0);
+  const dip = at(0.52);
+  const plant = at(1.02);
+  assert.ok(dip.hip[1] < start.hip[1] - 8);
+  const progress = (dip.hip[2] - start.hip[2]) / (plant.hip[2] - start.hip[2]);
+  assert.ok(Math.abs(dip.hip[0] - start.hip[0] - progress * (plant.hip[0] - start.hip[0])) > 20);
+  const guideAt = (t) => at(t).wrists[1];
+  for (let frame = 35; frame < 94; frame++) {
+    const t = frame / 60;
+    const left = guideAt(t - 0.00001);
+    const right = guideAt(t + 0.00001);
+    assert.ok(Math.hypot(...right.map((value, i) => value - left[i])) < 0.03);
+  }
+});
