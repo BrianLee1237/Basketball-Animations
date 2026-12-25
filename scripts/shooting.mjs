@@ -270,20 +270,20 @@ const gatherBall = ballAt(0);
 
 function drillBall(time) {
   if (time < dribbleStart) {
-    return motionSegment(time, 0.05, dribbleStart, gatherBall, [-33, 78, 30],
+    return motionSegment(time, 0.05, dribbleStart, gatherBall, [-42, 78, 30],
       still, [0, dribbleFallSpeed, 0], still, launchAcceleration);
   }
   if (time < dribbleFloor) {
     const fall = time - dribbleStart;
-    return [-33, 78 + dribbleFallSpeed * fall - 0.5 * gravity * fall ** 2, 30];
+    return [-42, 78 + dribbleFallSpeed * fall - 0.5 * gravity * fall ** 2, 30];
   }
   if (time < dribbleCatch) {
     const rise = time - dribbleFloor;
     const riseTime = dribbleCatch - dribbleFloor;
     const initialSpeed = (80 - ballRadius + 0.5 * gravity * riseTime ** 2) / riseTime;
-    return [-33, ballRadius + initialSpeed * rise - 0.5 * gravity * rise ** 2, 30];
+    return [-42, ballRadius + initialSpeed * rise - 0.5 * gravity * rise ** 2, 30];
   }
-  return motionSegment(time, dribbleCatch, 1.30, [-33, 80, 30], gatherBall,
+  return motionSegment(time, dribbleCatch, 1.30, [-42, 80, 30], gatherBall,
     [0, (80 - ballRadius) / (dribbleCatch - dribbleFloor) - gravity * (dribbleCatch - dribbleFloor) / 2, 0]);
 }
 
@@ -293,26 +293,32 @@ export function freeThrowDrillTargets(normalizedTime) {
 
   const pose = freeThrowTargets(0);
   const ball = drillBall(time);
-  const catchReady = transition(time, 0.74, dribbleCatch);
   const lower = transition(time, 0.08, 0.40) - transition(time, 0.79, 1.30);
-  const rightWrist = time < dribbleStart
-    ? [ball[0] - 1, ball[1] + 10, ball[2] - 3]
-    : time < dribbleCatch
-      ? interpolate([-34, 88, 27], [-34, 90, 27], catchReady)
-      : [ball[0] - 1, ball[1] + 10, ball[2] - 3];
-  const returnToShot = transition(time, dribbleCatch, 1.30);
-  const fingers = direction(pose.grips[0], [0.07, -0.59, 0.80], lower);
+  // Drive through the bounce, then turn the palm under the returning ball.
+  const drive = transition(time, 0.08, dribbleStart);
+  const push = transition(time, dribbleStart, 0.53) - transition(time, 0.56, 0.91);
+  const roll = transition(time, dribbleCatch, 1.27);
+  const fingers = direction(pose.grips[0], [0.04, -0.16 - 0.45 * push, 0.98], drive * (1 - roll));
+  // Roll around the outside of the ball rather than flipping through its centre.
+  const turn = drive * (1 - roll);
+  const palm = turn < 0.5
+    ? direction(pose.palmNormals[0], [1, 0, 0], transition(turn, 0, 0.5))
+    : direction([1, 0, 0], [0, -0.99, -0.12], transition(turn, 0.5, 1));
+  const wrist = handContact(ball, palm, fingers);
+  const follow = motionSegment(time, dribbleStart, 0.55, handContact([-42,78,30], palm, fingers), [-42, 66, 32], [0,dribbleFallSpeed,0]);
+  const recover = motionSegment(time, 0.55, dribbleCatch, [-42,66,32], handContact([-42,80,30], palm, fingers),
+    still, [0,(80-ballRadius)/(dribbleCatch-dribbleFloor) - gravity*(dribbleCatch-dribbleFloor)/2,0]);
   return {
     ...pose,
     ball,
     hip: [pose.hip[0] - 2 * lower, pose.hip[1] - 6 * lower, pose.hip[2]],
     shoulder: [pose.shoulder[0] - 2 * lower, pose.shoulder[1] - 6 * lower, pose.shoulder[2] + 4 * lower],
     wrists: [
-      interpolate(interpolate(pose.wrists[0], rightWrist, transition(time, 0, 0.20)), pose.wrists[0], returnToShot),
-      interpolate(pose.wrists[1], [13, 103, 21], lower),
+      time < dribbleStart || time >= dribbleCatch ? wrist : time < 0.55 ? follow : recover,
+      interpolate(handContact(ball, pose.palmNormals[1], pose.grips[1]), [16, 106, 25], transition(time, 0, 0.23) * (1 - transition(time, 1.03, 1.30))),
     ],
     grips: [fingers, pose.grips[1]],
-    palmNormals: [direction(pose.palmNormals[0], [0, -0.80, -0.60], lower * (1 - catchReady)), pose.palmNormals[1]],
+    palmNormals: [palm, pose.palmNormals[1]],
   };
 }
 

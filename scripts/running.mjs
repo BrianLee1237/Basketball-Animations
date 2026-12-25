@@ -2,6 +2,7 @@
 // A full stride contains two steps. Keep the shoe fixed in court space
 // during stance and bring the heel under the thigh before extending again.
 export const strideTime = 0.6;
+export const strideLength = 330 * strideTime;
 const tau = Math.PI * 2;
 const cycle = t => t - Math.floor(t);
 const lengthen = (p, v, length) => p.map((x, i) => x + v[i] * length / Math.hypot(...v));
@@ -46,7 +47,7 @@ export function runTargets(phase) {
   const across = [Math.cos(yaw) * Math.cos(roll), Math.sin(roll), -Math.sin(yaw) * Math.cos(roll)];
   const shoulder = lengthen(hip, [0.025 * Math.sin(a), 1, 0.32 + 0.012 * Math.cos(2 * a - 2.4)], 53);
   const sides = [-1, 1];
-  const shoes = sides.map(s => shoe(cycle(phase + (s > 0 ? 0.5 : 0)), s, 330 * strideTime));
+  const shoes = sides.map(s => shoe(cycle(phase + (s > 0 ? 0.5 : 0)), s, strideLength));
   const pelvis = sides.map(s => [hip[0] + s * 9, hip[1] + s * 0.95 * weight, -s * 3.4 * Math.cos(a + 0.18)]);
   const elbows = [], wrists = [], grips = [], palmNormals = [];
   for (const s of sides) {

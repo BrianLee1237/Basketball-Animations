@@ -1,3 +1,4 @@
+import { strideLength, strideTime } from "../../scripts/running.mjs";
 import { courtDrillDurations } from "../../scripts/court-drills.mjs";
 import { fundamentalDurations } from "../../scripts/fundamentals.mjs";
 import { performance as bscMotion, motionTime, cut } from "./performance.mjs";
@@ -285,7 +286,10 @@ function court(yaw, span, center, shift, line, angle = 0.157) {
   depth.fill(-Infinity);
   const cache = [W, H, yaw, span, center, shift, line, angle].join("/");
   if (lastCourtKey === cache) {
-    background.copy(buf);
+    if (following) {
+      // The player stays centred while the floor moves at stance speed.
+      trainingFloor(camera, (moment.phase - 1) * durations[motion] * strideLength / strideTime);
+    } else background.copy(buf);
     return;
   }
   lastCourtKey = cache;
@@ -310,7 +314,7 @@ function court(yaw, span, center, shift, line, angle = 0.157) {
     }
   background = Buffer.from(buf);
 }
-function trainingFloor(camera) {
+function trainingFloor(camera, travel = 0) {
   const { freeThrowZ, baselineZ, laneHalfWidth, circleRadius, sidelineX,
     threePointRadius, cornerThreeX, hoopZ } = trainingCourt;
   const threePointJoin = hoopZ - Math.sqrt(threePointRadius ** 2 - cornerThreeX ** 2);
@@ -323,9 +327,10 @@ function trainingFloor(camera) {
       let wood = 0;
       let line = false;
       if (floorPoint) {
-        const [px, , pz] = floorPoint;
+        const [px, , depthZ] = floorPoint;
+        const pz = depthZ + travel;
         const absX = Math.abs(px);
-        floor = Math.min(1, Math.max(0, (baselineZ + 150 - pz) / 45));
+        floor = Math.min(1, Math.max(0, (baselineZ + 150 - depthZ) / 45));
         const grainRow = Math.floor(px / 19);
         const grain = 3 * sin(pz * 0.096 + grainRow * 2.7) + 3 * sin(grainRow * 5.3);
         const seam = Math.abs(px / 19 - Math.round(px / 19)) < 0.025 ? 5 : 0;
@@ -1404,14 +1409,18 @@ export function* trainingFrames({ motion, moments, yaw, pitch, width, height, fr
   const camera = trainingCameraFor(points, yaw, pitch, padding);
   view = camera.outward;
   project = camera.project;
-  trainingFloor(camera);
+  const following = motion === "teachingRun";
+  if (!following) trainingFloor(camera);
 
   const models = rigFrames([...poses.values()], true);
   const modelByPhase = new Map([...poses.keys()].map((phase, index) => [phase, models[index]]));
   for (const moment of moments) {
     const pose = poses.get(moment.phase);
     depth.fill(-Infinity);
-    background.copy(buf);
+    if (following) {
+      // The player stays centred while the floor moves at stance speed.
+      trainingFloor(camera, (moment.phase - 1) * durations[motion] * strideLength / strideTime);
+    } else background.copy(buf);
     for (const [type, ...part] of pose.gym ?? []) {
       if (type === "box") {
         const [origin, width, height, depth, material] = part;

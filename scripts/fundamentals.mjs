@@ -41,23 +41,39 @@ function step(time, start, end, from, to, height = 10) {
 
 function dribbleTargets(time, cross) {
   const p = base();
-  const first = cross ? 0.45 : 0.40;
-  const period = cross ? 0.77 : 0.70;
-  const count = cross ? 2 : 4;
+  const first = cross ? 0.26 : 0.40;
+  const period = cross ? 0.68 : 0.70;
+  const count = 4;
   const run = Math.min(count - 1e-8, Math.max(0, (time - first) / period));
   const rep = Math.floor(run);
   const t = run - rep;
-  const startSide = cross ? (rep === 0 ? -1 : 1) : 1;
+  const startSide = cross ? (rep % 2 === 0 ? -1 : 1) : 1;
   const endSide = cross ? -startSide : startSide;
-  const handX = cross ? 39 : 33;
+  const handX = cross ? 46 : 33;
   const high = cross ? 70 : mix(54, 74, ramp(time, 1.62, 2.0));
-  const crossing = cross ? ramp(t, 0.11, 0.88) : 0;
+  // The ball travels diagonally through the bounce, slowing at the catch.
+  const crossing = cross ? t - Math.sin(2 * Math.PI * t) / (2 * Math.PI) : 0;
   const transfer = cross ? (2 * crossing - 1) * endSide : 1;
   const y = bounceHeight(t, high);
-  p.ball = [transfer * handX, y, cross ? 56 : 35];
-  const shift = cross ? mix(startSide, endSide, ramp(t, 0.06, 0.93)) : 0.45 + 0.16 * Math.sin(run * Math.PI * 2);
-  p.hip = [shift * (cross ? 22 : 8), (cross ? 73 : 78) - 4 * Math.sin(t * Math.PI) ** 2, -8];
-  p.pitch = cross ? 0.32 : 0.21;
+  p.ball = [transfer * handX, y, cross ? 40 + 14 * Math.sin(Math.PI * t) ** 2 : 35];
+  // Sample successive links at different phases of the same bounce.
+  // The hips lead the change of direction and the chest follows through it.
+  const cycle = (delay) => Math.PI * ((time - first - delay) / period);
+  const active = ramp(time, 0, first) * (1 - ramp(time, first + count * period, first + count * period + 0.55));
+  const sway = (delay) => active * (cross ? -Math.cos(cycle(delay)) : Math.cos(2 * cycle(delay)));
+  const load = active * Math.sin(cycle(-0.09)) ** 2;
+  const weight = sway(-0.08);
+  const lean = cross ? sway(0.03) : 0.6 + 0.4 * sway(0.03);
+  const turn = (cross ? 0.29 : 0.15) * sway(0.10);
+  const roll = (cross ? 0.19 : 0.10) * lean;
+  p.hip = [cross ? 17 * weight : 5 + 4 * weight, (cross ? 75 : 80) - 8 * load, -9 - 4 * load];
+  p.pitch = (cross ? 0.29 : 0.22) + 0.13 * load;
+  p.across = [Math.cos(turn) * Math.cos(roll), -Math.sin(roll), -Math.sin(turn) * Math.cos(roll)];
+  const lateral = lean * (cross ? 10 : 6);
+  const depth = 53 * Math.sin(p.pitch);
+  p.shoulder = [p.hip[0] + lateral, p.hip[1] + Math.sqrt(53 ** 2 - lateral ** 2 - depth ** 2), p.hip[2] + depth];
+  p.face = [0, 1, 0.10];
+  p.pelvis = [-1, 1].map(s => [p.hip[0] + s * 9, p.hip[1] - s * weight * 1.5, p.hip[2] - s * 2 * weight]);
   p.feet = [ankle(-28, 4), ankle(27, -4)];
   for (const [i, s] of [-1, 1].entries()) {
     const push = s === startSide ? 1 - ramp(t, 0.11, 0.39) : 0;
@@ -65,9 +81,13 @@ function dribbleTargets(time, cross) {
     const touch = Math.max(push, receive);
     const press = ramp(t, 0.05, 0.24) - ramp(t, 0.32, 0.62);
     const arm = dribbleArm(p.ball, p.hip, s, touch, press);
-    p.wrists[i] = arm.wrist;
-    p.grips[i] = arm.grip;
-    p.palmNormals[i] = arm.palmNormal;
+    // Carry the free hand forward in protection as the opposite shoulder drops.
+    const guard = [p.shoulder[0] + s * 32, p.shoulder[1] - 26 - s * lean * 6, p.shoulder[2] + 24 - s * turn * 23];
+    p.wrists[i] = blend(arm.wrist, guard, (1 - touch) * (cross ? 0.65 : 0.48));
+    // Let the free hand turn inward as it rises, then meet the ball from the side.
+    const protect = cross ? (1 - touch) * (1 - ramp(t, 0.21, 0.5) * ramp(1 - t, 0.21, 0.5)) : 0;
+    p.grips[i] = blend(arm.grip, [-s * 0.32, 0.38, 0.87], protect);
+    p.palmNormals[i] = blend(arm.palmNormal, [-s * 0.87, -0.44, 0.2], protect);
     p.elbowGuides[i] = arm.elbow;
   }
   return p;

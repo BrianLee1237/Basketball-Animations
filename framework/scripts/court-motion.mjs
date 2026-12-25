@@ -859,7 +859,7 @@ export function choreography(id, t, bend) {
   return {
     hip,
     shoulder: shoulderPos,
-    ...(id === "teachingRun" ? { headAcross: side } : {}),
+    ...(id === "teachingRun" || id === "teachingCrossover" || id === "teachingLowDribble" ? { headAcross: side } : {}),
     face: face ?? norm(add(axis, [0, 0, -0.38 * pitch])),
     across,
     limbs,
