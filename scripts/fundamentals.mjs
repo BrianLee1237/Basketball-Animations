@@ -130,20 +130,32 @@ function dribbleTargets(time, cross) {
     const guarding = !cross && s !== startSide;
     if (guarding) {
       const steady = idle(time, 0.5);
+      // Hang the guard off a LAGGED body, and let it breathe against the
+      // drive. Pinned to the live hip by a fixed offset it travelled in
+      // perfect lockstep with the torso, which on a contact sheet is
+      // indistinguishable from frozen: the arm never moved RELATIVE to the
+      // body it belongs to. A real guard arm trails the trunk it hangs off
+      // and floats slightly as the body sinks under it.
+      const trailed = Math.sin(Math.max(0, t - CHAIN.shoulder / period) * Math.PI) ** 2;
+      const trail = 9.5 * trailed ** 0.7;
+      const float = 2.4 * (drive - trailed);
       // In front, not out to the side. Held wide with a straight arm it
       // reads as a wave; the shield is the forearm coming up with the
       // elbow tucked near the ribs, hand about shoulder height and across
       // the body, so it sits between a defender and the ball.
       p.wrists[i] = [
-        p.hip[0] + s * 21 + steady.sway,
-        p.hip[1] + 52 + steady.breath,
-        p.hip[2] + 22 + steady.drift,
+        p.hip[0] + s * 21 + steady.sway + 1.7 * float,
+        (cross ? 67 : 66) - trail + 52 + steady.breath + float,
+        p.hip[2] + 22 + steady.drift - 1.3 * float,
       ];
       // Let the hand follow the forearm instead of posing. Turning the
       // palm hard outward aims it like a repulsor -- a deliberate gesture,
       // not a guard. The fingers now continue the line of the forearm and
       // the palm faces where that line leaves it.
-      p.grips[i] = [s * 0.07, 0.52, 0.85];
+      // The forearm rolls a little through the cycle. Three fixed numbers
+      // held one angle for the whole drill, and a hand that never changes
+      // angle is the thing the eye catches first.
+      p.grips[i] = [s * (0.07 + 0.06 * float), 0.52 + 0.05 * float, 0.85];
       p.palmNormals[i] = [s * 0.30, -0.52, 0.80];
       // Elbow up and out, which is what turns the arm into a wall. Pointed
       // down it is just an arm held in the air.
