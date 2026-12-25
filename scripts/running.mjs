@@ -31,8 +31,8 @@ function shoe(t, side, distance) {
     [0, 0, 0], [0.21, 0, 0], [0.42, 1.23, 2], [0.55, 1.29, -1],
     [0.86, 0.04, -1.4], [0.95, -0.045, 0], [1, 0, 0],
   ]);
-  // Keep the loaded shoe on its lane. Widen only in recovery.
-  const width = t <= stance ? 7 : swing(t, [[stance, 7, 0], [0.57, 10, 0], [1, 7, 0]]);
+  // Keep each ankle in its own lane underneath the hip.
+  const width = 8;
   return { foot: [side * width, y, z], heel };
 }
 
@@ -68,7 +68,10 @@ export function runTargets(phase) {
   return {
     hip, shoulder, across, pelvis, pitch: 0.30, face: [0, 1, 0.08],
     feet: shoes.map(p => p.foot), heels: shoes.map(p => p.heel),
-    footYaws: sides.map(s => s * 0.07), wrists, elbows, grips,
+    // Use the forward axis of the court as the bend plane. The generic
+    // stance splays both knees, especially when the heel comes up.
+    kneeGuides: sides.map(() => [0, 0, 1]),
+    footYaws: sides.map(s => s * 0.015), wrists, elbows, grips,
     palmNormals, closedHands: true,
     elbowGuides: sides.map(s => [s * 0.2, -1, -1]), props: [],
   };

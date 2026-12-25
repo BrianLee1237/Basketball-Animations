@@ -21,6 +21,9 @@ test("solo drills keep limb motion continuous within each take at 60 fps", async
           for (const joint of ["wrist", "elbow", "knee", "foot"]) {
             const key = joint + limb.s;
             const point = limb[joint];
+            if (motion === "teachingRun" && joint === "knee") {
+              assert.ok(Math.abs(point[0] - limb.foot[0]) < 2, "knee should track the shoe lane");
+            }
             const last = previous.get(key);
             const velocity = last && point.map((x, j) => x - last.point[j]);
             if (last?.velocity) {
