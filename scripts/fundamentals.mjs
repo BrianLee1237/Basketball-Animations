@@ -61,12 +61,28 @@ function dribbleTargets(time, cross) {
   const crossing = cross ? ramp(t, 0.11, 0.88) : 0;
   const transfer = cross ? (2 * crossing - 1) * endSide : 1;
   const y = bounceHeight(t, high);
-  p.ball = [transfer * handX, y, cross ? 56 : 35];
+  // A dribble is not a plumb line. Held at a fixed x and z the ball ran up
+  // and down one vertical track -- measured over the drill its horizontal
+  // range was 0.0cm on both axes, which is the single most mechanical thing
+  // in the clip: a real ball is met slightly off centre each time and sent
+  // back at an angle, so it works a small, wandering ellipse in front of
+  // the hand. The two components are incommensurate, so the path never
+  // closes on itself exactly.
+  const wander = cross ? 0 : 2.9 * Math.sin(run * Math.PI * 2 + 0.7)
+    + 1.2 * Math.sin(run * Math.PI * 2 / 0.41 + 1.9);
+  const reach = cross ? 0 : 3.4 * Math.sin(t * Math.PI) - 1.1;
+  p.ball = [transfer * handX + wander, y, (cross ? 56 : 35) + reach];
   const shift = cross ? mix(startSide, endSide, ramp(t, 0.06, 0.93)) : 0.45 + 0.16 * Math.sin(run * Math.PI * 2);
   // The hip no longer bobs in lockstep with the ball. Driving it straight
   // off the bounce phase put body and ball on exactly the same beat, which
   // is the clearest tell that both came from one clock.
-  const bob = 4 * Math.sin(t * Math.PI) ** 2;
+  // The body has to work the dribble, not stand over it. At 4cm the hip
+  // moved less across a whole dribble than it does breathing, so only the
+  // arm and the ball were alive and the rest was a mannequin. A dribbler
+  // drives DOWN through the push and rides back up as the ball returns,
+  // so the fall is quicker than the recovery rather than a symmetric sine.
+  const drive = Math.sin(t * Math.PI) ** 2;
+  const bob = 9.5 * drive ** 0.7;
   const breathing = idle(time, 0.7);
   // Sit into the stance. Against a standing hip of 93cm the control
   // dribble was riding at 78cm -- 84% of standing, and more upright than
@@ -86,7 +102,18 @@ function dribbleTargets(time, cross) {
     : 0.45 + 0.16 * Math.sin(Math.max(0, run - CHAIN.torso / period) * Math.PI * 2);
   p.pitch = (cross ? 0.37 : 0.30) + 0.055 * bob / 4
     + leanInto(shift * (cross ? 22 : 8), earlierShift * (cross ? 22 : 8), 0.004);
-  p.feet = [ankle(-28, 4), ankle(27, -4)];
+  // Put weight through the feet. These were two constants, so the legs held
+  // one shape for the whole drill however the hips moved above them. The
+  // loaded foot settles and the trailing one lightens as the weight crosses.
+  // Signed, so the weight actually crosses. Reusing the hip's `shift` here
+  // did not work: on the straight dribble it never goes negative, so one
+  // foot carried the load for the whole drill and the other never took it.
+  const onto = cross ? mix(startSide, endSide, ramp(t, 0.06, 0.93)) : Math.sin(run * Math.PI * 2);
+  p.feet = [-1, 1].map((s, i) => {
+    const loaded = Math.max(0, s * onto);
+    const base = i === 0 ? ankle(-28, 4) : ankle(27, -4);
+    return [base[0] + s * 1.4 * loaded, 8 + 1.9 * (1 - loaded) * drive, base[2] - 1.6 * loaded * drive];
+  });
   for (const [i, s] of [-1, 1].entries()) {
     const push = s === startSide ? 1 - ramp(t, 0.11, 0.39) : 0;
     const receive = s === endSide ? ramp(t, 0.61, 0.90) : 0;
