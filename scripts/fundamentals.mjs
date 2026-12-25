@@ -1,7 +1,9 @@
 import { runTargets, strideTime } from "./running.mjs";
+import { mocapDurations, mocapTargets } from "./mocap.mjs";
 import { bounceHeight, dribbleArm } from "./dribble-motion.mjs";
 import { CHAIN, idle, leanInto, uneven } from "./motion-feel.mjs";
 export const fundamentalDurations = {
+  ...mocapDurations,
   teachingRun: strideTime * 5,
   teachingLowDribble: 3.65,
   teachingCrossover: 3.3,
@@ -311,6 +313,7 @@ function defenseTargets(time, closeout) {
 }
 
 export function fundamentalTargets(id, normalizedTime) {
+  if (Object.hasOwn(mocapDurations, id)) return mocapTargets(id, normalizedTime);
   const time = normalizedTime * fundamentalDurations[id];
   if (id === "teachingRun") return runTargets(time / strideTime);
   if (id === "teachingLowDribble" || id === "teachingCrossover") return dribbleTargets(time, id === "teachingCrossover");
