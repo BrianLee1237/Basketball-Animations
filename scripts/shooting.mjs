@@ -491,11 +491,18 @@ function movingShotAt(drill, time) {
   const shot = freeThrowTargets(Math.max(0, shotTime) / duration);
   const planted = time >= plant;
   const getToSpot = transition(time, 0.10, plant);
-  const attackCurve = drill.dribble ? Math.sin(Math.PI * getToSpot) ** 2 : 0;
-  const path = drill.cut
-    ? time < 0.53 ? interpolate(from, drill.cut, transition(time, 0.06, 0.53))
-      : interpolate(drill.cut, to, transition(time, 0.53, plant))
-    : interpolate(from, to, getToSpot).map((value, axis) => value + [-34, -14][axis] * attackCurve);
+  function approachAt(seconds) {
+    if (drill.cut) {
+      return seconds < 0.53 ? interpolate(from, drill.cut, transition(seconds, 0.06, 0.53))
+        : interpolate(drill.cut, to, transition(seconds, 0.53, plant));
+    }
+    const progress = transition(seconds, 0.10, plant);
+    const point = interpolate(from, to, progress);
+    if (!drill.dribble) return point;
+    const arc = Math.sin(Math.PI * progress) ** 2;
+    return [point[0] - 34 * arc, point[1] - 14 * arc];
+  }
+  const path = approachAt(time);
   const translate = (point, height = 0) => [point[0] + path[0], point[1] + height, point[2] + path[1]];
   const takeoff = plant + drill.jump - 0.10;
   const landing = takeoff + 0.44;
@@ -507,7 +514,7 @@ function movingShotAt(drill, time) {
   const velocity = rim.map((value, axis) => (value - origin[axis]) / drill.flight);
   velocity[1] += gravity * drill.flight / 2;
   const floor = (velocity[1] + Math.sqrt(velocity[1] ** 2 + 2 * gravity * (origin[1] - ballRadius))) / gravity;
-  const pocket = drill.dribble ? [-18, 103, 41] : [-14, 112, 38];
+  const pocket = drill.dribble ? [-13, 101, 35] : [-14, 112, 38];
   const dribbleStart = 0.24;
   const dribbleEnd = liftStart - 0.017;
   const dribbleCycle = limit((time - dribbleStart) / (dribbleEnd - dribbleStart));
@@ -518,10 +525,7 @@ function movingShotAt(drill, time) {
   const setAt = releaseTime - 0.135;
   const set = [to[0] - 16, 168, to[1] + 29];
   const setSpeed = [0, 258, 110];
-  const gatherPath = drill.dribble
-    ? interpolate(from, to, transition(liftStart, 0.10, plant)).map((value, axis) =>
-      value + [-34, -14][axis] * Math.sin(Math.PI * transition(liftStart, 0.10, plant)) ** 2)
-    : path;
+  const gatherPath = approachAt(liftStart);
   const gatherPoint = [gatherPath[0] + pocket[0], pocket[1], gatherPath[1] + pocket[2]];
   const held = time <= setAt
     ? motionSegment(time, liftStart, setAt, gatherPoint, set, still, setSpeed)
@@ -530,12 +534,12 @@ function movingShotAt(drill, time) {
   if (time < liftStart) {
     ball = translate(pocket);
     if (drill.dribble) {
-      const out = transition(dribbleCycle, 0, 0.42) - transition(dribbleCycle, 0.42, 1);
+      const out = transition(dribbleCycle, 0, 0.46) - transition(dribbleCycle, 0.46, 1);
       const around = Math.sin(Math.PI * dribbleCycle) ** 2;
       const topY = 91 + (pocket[1] - 91) * transition(dribbleCycle, 0.52, 1);
-      const settle = transition(time, dribbleEnd, liftStart);
+      const settle = transition(time, dribbleEnd - 0.06, liftStart);
       ball = interpolate(translate([
-        pocket[0] - 32 * out, bounceHeight(dribbleCycle, topY), pocket[2] + 23 * around,
+        pocket[0] - 29 * out, bounceHeight(dribbleCycle, topY), pocket[2] + 15 * around,
       ]), gatherPoint, settle);
     } else if (drill.catch) {
       const catchAmount = transition(time, liftStart - 0.36, liftStart);
@@ -548,44 +552,69 @@ function movingShotAt(drill, time) {
   const grips = [...shot.grips];
   const palmNormals = [...shot.palmNormals];
   const elbowGuides = [...shot.elbowGuides];
-  const length = (a, b) => Math.hypot(...a.map((v, axis) => v - b[axis]));
+
   const contact = [[-4, -12, -6], [11, -1, -5]];
   if (time < releaseTime) {
-    const rightTarget = contact[0].map((offset, axis) => ball[axis] + offset);
-    const gather = transition(time, liftStart - 0.115, liftStart);
+    const rightTarget = drill.dribble
+      ? handContact(ball, shot.palmNormals[0], shot.grips[0])
+      : contact[0].map((offset, axis) => ball[axis] + offset);
+    const gather = transition(time, liftStart - 0.165, liftStart + 0.018);
     arms[0] = rightTarget;
-    if (time < liftStart && drill.dribble) {
+    if (time < liftStart + 0.018 && drill.dribble) {
       const touch = 1 - transition(dribbleCycle, 0.18, 0.36) + transition(dribbleCycle, 0.66, 0.86);
       const press = transition(dribbleCycle, 0.05, 0.24) - transition(dribbleCycle, 0.28, 0.57);
       const arm = dribbleArm(ball, translate([0, 82 - dribbleDrop, -5]), -1, touch, press);
       arms[0] = interpolate(arm.wrist, rightTarget, gather);
       grips[0] = direction(arm.grip, grips[0], gather);
       palmNormals[0] = direction(arm.palmNormal, palmNormals[0], gather);
-      elbowGuides[0] = direction(arm.elbow, elbowGuides[0], gather);
     }
     if (drill.dribble) {
       const support = handContact(ball, [-1, 0, 0], [0, 0.82, 0.57]);
-      const offHand = translate([21, 95 - dribbleDrop * 0.30, 29]);
+      const tuck = transition(time, 0.12, 0.49) - transition(time, 0.54, liftStart);
+      const offHand = translate([18 + 2 * tuck, 101 - dribbleDrop * 0.42, 36 + 4 * tuck]);
       const peel = transition(time, releaseTime - 0.125, releaseTime);
       arms[1] = interpolate(interpolate(offHand, support, gather), translate([11, 167, 32], jump), peel);
-      elbowGuides[1] = direction([0.12, -0.80, -0.58], [0.25, -0.65, -0.63], peel);
       palmNormals[1] = [-0.95, 0.08, 0.29];
       grips[1] = direction([0, -0.13, 0.99], [0, 0.91, 0.42], gather);
     } else {
       arms[1] = contact[1].map((offset, axis) => ball[axis] + offset);
     }
-    if (drill.catch && length(ball, translate(pocket)) > 46) {
-      arms[0] = translate([-20, 116, 34]);
-      arms[1] = translate([20, 116, 34]);
+    if (drill.catch) {
+      const receive = transition(time, liftStart - 0.26, liftStart);
+      arms[0] = interpolate(translate([-20, 116, 34]), arms[0], receive);
+      arms[1] = interpolate(translate([20, 116, 34]), arms[1], receive);
+    }
+  }
+  if (!drill.dribble) {
+    const peel = transition(time, releaseTime - 0.145, releaseTime);
+    const relax = transition(time, releaseTime, releaseTime + 0.24);
+    arms[1] = interpolate(interpolate(arms[1], translate([11, 167, 32], jump), peel), arms[1], relax);
+    if (time < releaseTime) {
+      arms[0] = interpolate(arms[0], handContact(ball, shot.palmNormals[0], shot.grips[0]), peel);
     }
   }
   if (drill.dribble && time >= releaseTime) {
     const settle = transition(time, releaseTime, releaseTime + 0.22);
     arms[1] = interpolate(translate([11, 167, 32], jump), arms[1], settle);
-    elbowGuides[1] = direction([0.25, -0.65, -0.63], elbowGuides[1], settle);
+    palmNormals[1] = direction([-0.95, 0.08, 0.29], palmNormals[1], settle);
     grips[1] = direction([0, 0.91, 0.42], grips[1], settle);
   }
   const feet = shot.feet.map((foot, i) => {
+    if (drill.dribble && !planted) {
+      // Keep the supporting shoe on the floor through the opposite step.
+      const swingFoot = (a, b, start, end) => {
+        const t = transition(time, start, end);
+        const pos = interpolate(a, b, t);
+        pos[1] += 11 * Math.sin(Math.PI * t);
+        return pos;
+      };
+      const start = [from[0] + foot[0], 8, from[1] + foot[2]];
+      const finish = [to[0] + foot[0], 8, to[1] + foot[2]];
+      if (i === 1) return swingFoot(start, finish, 0.43, 0.84);
+      const attack = [from[0] - 72, 8, from[1] + 99];
+      return time < 0.62 ? swingFoot(start, attack, 0.11, 0.47)
+        : swingFoot(attack, finish, 0.62, plant);
+    }
     if (planted) return translate(foot, jump);
     const stride = drill.cut ? 4.4 : 3.1;
     const swing = Math.sin((time * stride + i * 0.5) * Math.PI * 2);
@@ -595,11 +624,22 @@ function movingShotAt(drill, time) {
   if (from === to && !planted) {
     for (const [index, foot] of shot.feet.entries()) feet[index] = translate(foot);
   }
-  const body = time < liftStart ? 0 : Math.min(1, phase * 3);
+  const body = transition(phase, 0, 0.53);
+  const shoulder = translate(interpolate([0, 132 - dribbleDrop, 8 + dribbleDrop * 0.35], shot.shoulder, body), jump);
+  // Rotate the elbow bend plane with the forearm instead of switching
+  // between fixed directions as the guide wrist passes shoulder height.
+  const relax = transition(time, releaseTime + 0.13, releaseTime + 0.54);
+  for (const [i, side] of [-1, 1].entries()) {
+    const joint = shoulder.map((v, axis) => v + 20 * side * shot.across[axis] + shot.shoulderOffsets[i][axis]);
+    const dy = arms[i][1] - joint[1];
+    const dz = arms[i][2] - joint[2];
+    const pole = unit([side * 3, -Math.max(6, dz), dy]);
+    elbowGuides[i] = direction(pole, [side * 0.13, -0.27, -1], relax);
+  }
   return {
     ...shot,
     hip: translate(interpolate([0, 82 - dribbleDrop, -5], shot.hip, body), jump),
-    shoulder: translate(interpolate([0, 132 - dribbleDrop, 8 + dribbleDrop * 0.35], shot.shoulder, body), jump),
+    shoulder,
     feet,
     wrists: arms,
     grips,

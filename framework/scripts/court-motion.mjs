@@ -72,9 +72,17 @@ export function choreography(id, t, bend) {
     const targets = Object.hasOwn(courtDrillDurations, id) ? courtDrillTargets(id, t) : fundamentalTargets(id, t);
     ({ hip, pitch } = targets);
     across = targets.across ?? side;
+    shoulder = targets.shoulder;
+    face = targets.face;
     scene = targets.partners ? targets : undefined;
     for (const [index, limb] of limbs.entries()) {
+      limb.pelvis = targets.pelvis?.[index];
+      limb.kneeGuide = targets.kneeGuides?.[index];
       limb.foot = targets.feet[index];
+      limb.heel = targets.heels?.[index] ?? 0;
+      limb.elbow = targets.elbows?.[index];
+      limb.fingerCurl = targets.fingerCurls?.[index] ?? 0;
+      limb.closed = targets.closedHands ?? false;
       limb.yaw = targets.footYaws[index];
       limb.wrist = targets.wrists[index];
       limb.grip = targets.grips[index];
@@ -830,10 +838,20 @@ export function choreography(id, t, bend) {
     Object.assign(p, { shoulderP, pelvis });
     p.foot[1] = max(p.foot[1], 7.55 * abs(cos(p.heel)) + max(-6 * sin(p.heel), 18 * sin(p.heel)));
     const kneeGuide = shot ? [sin(p.yaw) + s * 0.12, 0, cos(p.yaw)] : [s * 0.11, 0, 1];
-    p.knee ??= bend(pelvis, p.foot, kneeGuide, 44.6);
+    p.knee ??= bend(pelvis, p.foot, p.kneeGuide ?? kneeGuide, 44.6);
     p.wrist ??= add(shoulderP, [s * 11, -50, 20]);
     const d = sub(p.wrist, shoulderP);
-    if (Math.hypot(...d) > 62) p.wrist = add(shoulderP, scale(norm(d), 62));
+    // Ease into full extension. A hard clamp makes the elbow snap straight
+    // because its offset is the square root of the remaining reach.
+    if (p.elbow == null && !shot && (scene || Object.hasOwn(fundamentalDurations, id))) {
+      const distance = Math.hypot(...d);
+      if (distance > 55) p.wrist = add(shoulderP, scale(norm(d), 55 + 7 * Math.tanh((distance - 55) / 7)));
+      const forward = [-across[2], 0, across[0]];
+      const reach = d[0] * forward[0] + d[2] * forward[2];
+      p.guide = add(scale(across, s * 4), add(scale(up, -reach), scale(forward, d[1])));
+    } else if (id === formShotId && Math.hypot(...d) > 59) {
+      p.wrist = add(shoulderP, scale(norm(d), 59 + 3 * Math.tanh((Math.hypot(...d) - 59) / 3)));
+    } else if (Math.hypot(...d) > 62) p.wrist = add(shoulderP, scale(norm(d), 62));
     p.elbow ??= bend(shoulderP, p.wrist, p.guide ?? [s * 0.47, -0.9, -0.54], 31);
   }
   if (id === "bandwalk") {
@@ -847,6 +865,7 @@ export function choreography(id, t, bend) {
   return {
     hip,
     shoulder: shoulderPos,
+    ...(id === "teachingRun" ? { headAcross: side } : {}),
     face: face ?? norm(add(axis, [0, 0, -0.38 * pitch])),
     across,
     limbs,

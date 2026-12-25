@@ -3,6 +3,7 @@ import { drillId, formShotId } from "./shooting.mjs";
 // Drill names match the Swish training plan. Component clips demonstrate
 // one solo movement from a longer progression.
 export const trainingVideos = {
+  "running-stride": { drill: "Court run", motion: "teachingRun", coverage: "five continuous strides from behind" },
   "free-throw-routine": { drill: "Repeatable free-throw routine", motion: drillId, source: "free-throw-routine.mp4", coverage: "one complete rep", court: true },
   "close-range-release": { drill: "Close-range release progression", motion: formShotId, source: "close-range-release.mp4", court: true, coverage: "one close-range shooting-hand rep" },
   "weak-hand-low-dribble": { drill: "Weak-hand control", motion: "teachingLowDribble", coverage: "left-hand low-to-waist-high dribbles" },

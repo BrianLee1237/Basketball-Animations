@@ -123,21 +123,25 @@ export const courtDrillDurations = Object.fromEntries(Object.keys(drills).map((i
 
 function playerTarget(track, time, ball, defensive, finish, leftHand) {
   const [x, z] = at(track, time);
-  const ahead = at(track, time + 0.030);
-  const behind = at(track, time - 0.030);
-  const velocity = ahead.map((v, i) => (v - behind[i]) / 0.060);
+  const ahead = at(track, time + 0.14);
+  const behind = at(track, time - 0.14);
+  const velocity = ahead.map((v, i) => (v - behind[i]) / 0.28);
   const speed = Math.hypot(...velocity);
   const running = ramp(speed, 15, 180);
   const angle = Math.max(-1.4, Math.min(1.4, Math.atan2(velocity[0], Math.max(32, velocity[1])))) * running;
   const side = [Math.cos(angle), 0, -Math.sin(angle)];
   const forward = [Math.sin(angle), 0, Math.cos(angle)];
-  // A gait on a clean sine puts every step on the same beat. The second
-  // component is incommensurate with the first, so the stride never
-  // repeats exactly -- which is what separates footwork from a metronome.
-  const stride = uneven(time, 1 / 2.7, 1);
+  // Both halves of this. codex slowed the cadence from 2.7 to 2.05 strides
+  // a second, which is nearer a real court stride; the clean sine it rides
+  // on still puts every step on the same beat, so the second,
+  // incommensurate component stays and no two strides repeat exactly.
+  const stride = uneven(time, 1 / 2.05, 1);
   const release = finish ?? -10;
   const jump = ramp(time, release - 0.19, release + 0.02) - ramp(time, release + 0.02, release + 0.35);
-  const nearBall = ball && Math.hypot(ball[0] - x, ball[2] - z) < 105 && ball[1] >= 34 && ball[1] < 225;
+  const touch = ball && !defensive
+    ? (1 - ramp(Math.hypot(ball[0] - x, ball[2] - z), 55, 105)) * ramp(ball[1], 34, 80)
+      * (1 - ramp(time, release - 0.34, release))
+    : 0;
   const target = (s, y, f) => [x + s * side[0] + f * forward[0], y, z + s * side[2] + f * forward[2]];
   // A running body rises and falls once per step. Without it the figure
   // slides along at a fixed height while its legs cycle underneath, which
@@ -149,17 +153,14 @@ function playerTarget(track, time, ball, defensive, finish, leftHand) {
   const arms = [-1, 1].map((s) => {
     const swinging = running * stride * s * 24;
     const hand = target(s * (defensive ? 54 : 25), defensive ? 113 : 98 + swinging * 0.4, defensive ? 21 : 13 + swinging);
-    if (nearBall && !defensive) {
-      const grip = leftHand ? 1 : -1;
-      const finishArm = ramp(time, release - 0.35, release - 0.02);
-      const contact = [ball[0] + s * 10, ball[1] - 5, ball[2] - 11];
-      return mix(mix(hand, contact, ramp(ball[1], 34, 74)), target(s * 22, 187 + 17 * jump, 31), s === grip ? finishArm : 0);
-    }
-    const follow = (ramp(time, release - 0.10, release) - ramp(time, release + 0.24, release + 0.72));
-    return s === (leftHand ? 1 : -1) ? mix(hand, target(s * 20, 190 + 17 * jump, 38), follow) : hand;
+    const gather = touch ? mix(hand, [ball[0] + s * 10, ball[1] - 5, ball[2] - 11], touch) : hand;
+    const shooting = s === (leftHand ? 1 : -1);
+    const reach = ramp(time, release - 0.38, release) - ramp(time, release + 0.18, release + 0.78);
+    const high = target(s * 20, shooting ? 190 + 17 * jump : 144 + 12 * jump, 38);
+    return mix(gather, high, reach);
   });
   const feet = [-1, 1].map((s) => target(s * (defensive ? 25 : 16),
-    8 + Math.max(0, s * stride) ** 2 * running * 11 + 16 * jump, s * stride * running * 33));
+    8 + Math.max(0, s * stride) ** 2 * running * 11 + 16 * jump, s * stride * running * 24));
   return {
     // Lean into the turn. The heading is already known from the velocity;
     // holding the torso square through a cut is what makes a change of
@@ -169,7 +170,7 @@ function playerTarget(track, time, ball, defensive, finish, leftHand) {
     across: side, feet, footYaws: [angle + 0.1, angle + 0.18], wrists: arms,
     grips: defensive ? [[-0.9, -0.2, 0.32], [0.9, -0.2, 0.32]] : [[0, 0.20, 1], [0, 0.20, 1]],
     palmNormals: [[0.8, 0.23, 0.58], [-0.8, 0.23, 0.58]],
-    elbowGuides: [[-0.46, -0.85, 0.16], [0.46, -0.85, 0.16]],
+    elbowGuides: [[-0.28, -0.35, -1], [0.28, -0.35, -1]],
   };
 }
 
