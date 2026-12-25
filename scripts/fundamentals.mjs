@@ -109,10 +109,21 @@ function dribbleTargets(time, cross) {
   // did not work: on the straight dribble it never goes negative, so one
   // foot carried the load for the whole drill and the other never took it.
   const onto = cross ? mix(startSide, endSide, ramp(t, 0.06, 0.93)) : Math.sin(run * Math.PI * 2);
+  // Scale the foot's response to how far the hips actually travel. A fixed
+  // 1.4cm was invisible under a crossover whose hip swings 45cm: the body
+  // rocked from one side to the other over two planted feet. The weighted
+  // foot presses and rolls slightly onto its inside edge; the free one
+  // lightens.
+  const span = cross ? 6.2 : 1.4;
   p.feet = [-1, 1].map((s, i) => {
     const loaded = Math.max(0, s * onto);
+    const free = 1 - loaded;
     const base = i === 0 ? ankle(-28, 4) : ankle(27, -4);
-    return [base[0] + s * 1.4 * loaded, 8 + 1.9 * (1 - loaded) * drive, base[2] - 1.6 * loaded * drive];
+    return [
+      base[0] + s * span * loaded - s * 0.4 * span * free,
+      8 + (cross ? 3.4 : 1.9) * free * drive,
+      base[2] - 1.6 * loaded * drive,
+    ];
   });
   for (const [i, s] of [-1, 1].entries()) {
     const push = s === startSide ? 1 - ramp(t, 0.11, 0.39) : 0;
@@ -189,6 +200,13 @@ function passTargets(time, onDribble) {
   const impact = [0, 113, 184];
   const returning = [0, 106, 65];
   p.feet[1] = step(clock, 0.30, 0.69, ankle(17, -7), ankle(17, 27));
+  // The back foot drives the pass. It was never assigned on the wall-pass
+  // variant, so while the lead foot stepped 34cm the left one sat at its
+  // default for the whole drill -- 0.0cm of travel, measured. A chest pass
+  // is thrown off the back leg: the heel comes up as the push goes out and
+  // the foot trails in, then settles as the player recovers.
+  const drivingHeel = push - 0.55 * recover;
+  p.feet[0] = [-17, 8 + 5.2 * drivingHeel, 5 + 7 * drivingHeel];
   p.hip = [0, 87 - 5 * push + 4 * recover, -7 + advance];
   p.pitch = 0.14 + 0.10 * push - 0.06 * recover;
   p.ball = clock < 0.80 ? blend(pocket, send, push)
