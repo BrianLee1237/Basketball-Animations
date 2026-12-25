@@ -1,5 +1,66 @@
 import { rim } from "./shooting.mjs";
 import { idle, uneven } from "./motion-feel.mjs";
+import { cycle, shoe, strideTime } from "./running.mjs";
+
+// Arc length along a track, tabulated once and cached.
+//
+// A planted foot has to be held at the world position where it was put
+// down, and finding that means asking where the player was some distance
+// back along the path -- which needs distance and time to be convertible
+// both ways. Integrating per frame gives neither cheaply nor smoothly: a
+// fixed grid makes the derivative jump as the clock crosses a boundary,
+// which is a jump in the stride phase and so in the foot.
+const STRIDE_LENGTH = 330 * strideTime;
+const arcTables = new WeakMap();
+function arcTable(track) {
+  let table = arcTables.get(track);
+  if (!table) {
+    const span = track.at(-1)[0];
+    const steps = 480;
+    const times = [0];
+    const walked = [0];
+    let previous = at(track, 0);
+    let total = 0;
+    for (let step = 1; step <= steps; step++) {
+      const moment = (step / steps) * span;
+      const point = at(track, moment);
+      total += Math.hypot(point[0] - previous[0], point[1] - previous[1]);
+      previous = point;
+      times.push(moment);
+      walked.push(total);
+    }
+    table = { times, walked, span };
+    arcTables.set(track, table);
+  }
+  return table;
+}
+
+// Distance covered by `time`, interpolated so it is smooth in time.
+function walkedBy(track, time) {
+  const { times, walked, span } = arcTable(track);
+  if (time <= 0) return 0;
+  if (time >= span) return walked.at(-1);
+  const slot = Math.min(walked.length - 2, Math.floor((time / span) * (times.length - 1)));
+  const across = (time - times[slot]) / (times[slot + 1] - times[slot]);
+  return walked[slot] + (walked[slot + 1] - walked[slot]) * across;
+}
+
+// ...and the inverse: when was the player this far along?
+function timeAfter(track, distance) {
+  const { times, walked } = arcTable(track);
+  if (distance <= 0) return 0;
+  if (distance >= walked.at(-1)) return times.at(-1);
+  let low = 0;
+  let high = walked.length - 1;
+  while (high - low > 1) {
+    const middle = (low + high) >> 1;
+    if (walked[middle] <= distance) low = middle;
+    else high = middle;
+  }
+  const gap = walked[high] - walked[low];
+  const across = gap > 1e-9 ? (distance - walked[low]) / gap : 0;
+  return times[low] + (times[high] - times[low]) * across;
+}
 
 // The quintic, matching shooting.mjs and fundamentals.mjs. The cubic
 // smoothstep this replaced has a non-zero second derivative at both ends,
@@ -159,8 +220,71 @@ function playerTarget(track, time, ball, defensive, finish, leftHand) {
     const high = target(s * 20, shooting ? 190 + 17 * jump : 144 + 12 * jump, 38);
     return mix(gather, high, reach);
   });
-  const feet = [-1, 1].map((s) => target(s * (defensive ? 25 : 16),
-    8 + Math.max(0, s * stride) ** 2 * running * 11 + 16 * jump, s * stride * running * 24));
+  // Plant the foot where it was put down, in court space, and leave it.
+  //
+  // The stride used to shape an offset that travelled with the body, so a
+  // foot on the floor slid for the whole of its stance. Holding it instead
+  // needs its world position at the moment of the plant, which is why the
+  // track is tabulated by arc length above: the plant is a fixed distance
+  // back along the path, whatever the player has done with their speed
+  // since.
+  //
+  // Recomputing a planted foot from the CURRENT heading does not work
+  // either -- through a cut the heading swings under a foot that should be
+  // still, which steps it. The plant is evaluated in the frame the player
+  // had when they made it.
+  //
+  // The swing then runs from this plant to the next one, so the foot is
+  // continuous where it leaves the floor and where it lands.
+  // Cadence from the clock, placement from the world.
+  //
+  // Driving the stride phase by distance travelled locks the foot, but it
+  // ties cadence to speed: a slow drill gets a short stride, a short
+  // stride is few frames of swing, and any easing inside it compresses
+  // below what 60fps can resolve. Measured that way the foot sat still and
+  // then left the floor at 0.3, 5.0, 10.7 cm in consecutive frames -- the
+  // ease-in was real but happened inside one frame.
+  //
+  // So the phase runs on a constant stride time, which is about 36 frames
+  // whatever the player is doing, and the locking comes from WHERE the
+  // plant is evaluated rather than when: at the moment the foot went down,
+  // in the frame the player had then. The stride length is then simply
+  // however far they travelled during it.
+  const stanceShare = 0.26;
+  const lateral = defensive ? 25 : 16;
+  const placeAt = (moment, s) => {
+    const [px, pz] = at(track, moment);
+    const a = at(track, moment + 0.030);
+    const b = at(track, moment - 0.030);
+    const heading = Math.max(-1.4, Math.min(1.4,
+      Math.atan2((a[0] - b[0]) / 0.060, Math.max(32, (a[1] - b[1]) / 0.060))));
+    return [px + s * lateral * Math.cos(heading), 8,
+      pz - s * lateral * Math.sin(heading)];
+  };
+  const feet = [-1, 1].map((s) => {
+    const offset = s > 0 ? 0.5 : 0;
+    const count = time / strideTime + offset;
+    const phase = cycle(count);
+    const plantedAt = (Math.floor(count) - offset) * strideTime;
+    const here = placeAt(Math.max(0, plantedAt), s);
+    let point;
+    if (phase <= stanceShare) {
+      point = here;
+    } else {
+      const next = placeAt(Math.max(0, plantedAt + strideTime), s);
+      const swung = Math.min(1, (phase - stanceShare) / (0.88 * (1 - stanceShare)));
+      const taper = 0.35;
+      const eased = swung < taper
+        ? (swung * swung) / (2 * taper * (1 - taper))
+        : swung > 1 - taper
+          ? 1 - ((1 - swung) ** 2) / (2 * taper * (1 - taper))
+          : (swung - taper / 2) / (1 - taper);
+      point = here.map((value, axis) => value + (next[axis] - value) * eased);
+      point[1] = 8 + 19 * Math.sin(Math.PI * swung) ** 1.4;
+    }
+    point[1] += 16 * jump;
+    return point;
+  });
   return {
     // Lean into the turn. The heading is already known from the velocity;
     // holding the torso square through a cut is what makes a change of
