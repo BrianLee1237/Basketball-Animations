@@ -1,5 +1,6 @@
 import { rim } from "./shooting.mjs";
 import { idle, uneven } from "./motion-feel.mjs";
+import { cycle, shoe, strideTime } from "./running.mjs";
 
 // The quintic, matching shooting.mjs and fundamentals.mjs. The cubic
 // smoothstep this replaced has a non-zero second derivative at both ends,
@@ -159,15 +160,56 @@ function playerTarget(track, time, ball, defensive, finish, leftHand) {
     const high = target(s * 20, shooting ? 190 + 17 * jump : 144 + 12 * jump, 38);
     return mix(gather, high, reach);
   });
-  const feet = [-1, 1].map((s) => target(s * (defensive ? 25 : 16),
-    8 + Math.max(0, s * stride) ** 2 * running * 11 + 16 * jump, s * stride * running * 24));
+  // Plant the foot. The stride used to be a sine shaping an offset that
+  // travelled with the body, so a planted foot slid along the floor for
+  // the whole of its stance -- a figure skating between poses rather than
+  // running into them. running.mjs already solves this for the run: during
+  // stance its shoe retreats in body space at exactly the speed the body
+  // advances, which holds it still in court space. The drills now share
+  // that stride instead of carrying their own.
+  //
+  // It is blended by `running`, so a defender holding a stance or a
+  // shooter rising into a jumper keeps the planted pose the drill author
+  // wrote, and only a player actually travelling gets the gait.
+  // Drive the stride by DISTANCE TRAVELLED, not by the clock. A foot only
+  // stays put if the stride advances at the rate the body does; keyed to
+  // time it keeps cycling through a cut while the body has stopped, and
+  // the planted foot skates. Measured on the v-cut that way: 794 cm/s of
+  // slide under a foot that was supposed to be still.
+  const strideLength = 330 * strideTime;
+  // Integrated continuously. Accumulating only whole steps makes the total
+  // jump as the clock crosses each boundary, which is a staircase in the
+  // stride phase and worse than no locking at all -- it took the slide
+  // from 794 cm/s to 2880.
+  const STEP = 0.05;
+  let travelled = 0;
+  let mark = 0;
+  while (mark + STEP <= time) {
+    const a = at(track, mark);
+    const b = at(track, mark + STEP);
+    travelled += Math.hypot(b[0] - a[0], b[1] - a[1]);
+    mark += STEP;
+  }
+  if (time > mark) {
+    const a = at(track, mark);
+    const b = at(track, time);
+    travelled += Math.hypot(b[0] - a[0], b[1] - a[1]);
+  }
+  const strides = travelled / strideLength;
+  const shoes = [-1, 1].map((s) => shoe(cycle(strides + (s > 0 ? 0.5 : 0)), s, strideLength));
+  const feet = [-1, 1].map((s, i) => {
+    const planted = target(shoes[i].foot[0], shoes[i].foot[1] + 16 * jump, shoes[i].foot[2]);
+    const still = target(s * (defensive ? 25 : 16), 8 + 16 * jump, 0);
+    return still.map((value, axis) => value + (planted[axis] - value) * running);
+  });
+  const heels = shoes.map((part) => part.heel * running);
   return {
     // Lean into the turn. The heading is already known from the velocity;
     // holding the torso square through a cut is what makes a change of
     // direction look like a dolly move rather than a body.
     hip: [x + alive.sway, hipY, z + alive.drift],
     pitch: (defensive ? 0.27 : 0.10 + 0.16 * running) + 0.09 * running * Math.abs(angle),
-    across: side, feet, footYaws: [angle + 0.1, angle + 0.18], wrists: arms,
+    across: side, feet, heels, footYaws: [angle + 0.1, angle + 0.18], wrists: arms,
     grips: defensive ? [[-0.9, -0.2, 0.32], [0.9, -0.2, 0.32]] : [[0, 0.20, 1], [0, 0.20, 1]],
     palmNormals: [[0.8, 0.23, 0.58], [-0.8, 0.23, 0.58]],
     elbowGuides: [[-0.28, -0.35, -1], [0.28, -0.35, -1]],

@@ -3,7 +3,7 @@
 // during stance and bring the heel under the thigh before extending again.
 export const strideTime = 0.6;
 const tau = Math.PI * 2;
-const cycle = t => t - Math.floor(t);
+export const cycle = t => t - Math.floor(t);
 const lengthen = (p, v, length) => p.map((x, i) => x + v[i] * length / Math.hypot(...v));
 
 // Periodic cubic Hermite interpolation, with tangents in cm per stride.
@@ -16,7 +16,10 @@ function swing(t, keys) {
   return x + (y - x) * u * u * (3 - 2 * u) + (b - a) * u * (1 - u) * ((1 - u) * v - u * w);
 }
 
-function shoe(t, side, distance) {
+// Exported so the court drills share one stride. A drill that runs into a
+// shot was building its own from a sine, which slides the foot along the
+// floor for the whole stance; this plants it.
+export function shoe(t, side, distance) {
   const stance = 0.33;
   const contact = 0.105 * distance;
   const back = contact - stance * distance;
