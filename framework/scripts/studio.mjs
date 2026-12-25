@@ -1,4 +1,3 @@
-import { shotId, drillId } from "../../scripts/shooting.mjs";
 import { shoeFrame, shells } from "./foot-rig.mjs";
 // Offline rig + props. Coordinates in cm, Y up; the trainer faces +Z.
 import { writeFileSync } from "node:fs";
@@ -113,7 +112,14 @@ const equipment = (id, p, m) => {
       sphere(atGrip(1, 0.65, -3.2), 1.08, 16);
     }
   }
-  for (const b of p.balls ?? []) sphere(b, 11.8, id === shotId || id === drillId ? 20 : 10);
+  // Material by what the ball IS, not by which drill is playing. This asked
+  // whether the motion was one of two ids -- the free throw and its one-dribble
+  // variant -- and gave everything else the medicine ball. So the whole court
+  // catalog dribbled, passed and shot a blue medicine ball: measured off the
+  // render, the low-dribble ball came back (58,116,145) while the free throw's
+  // was (235,92,36). The image path in render-drills.mjs has always keyed this
+  // off `med`; only this path drifted.
+  for (const b of p.balls ?? []) sphere(b, 11.8, p.med ? 10 : 20);
   for (const { o, w, h, d } of p.props ?? []) box(o, w, h, d, h > 110 ? 12 : 6);
   for (const [a, b, r = 0.95, aspect = 1] of p.lines ?? [])
     tube(a, b, r, r > 10 ? 6 : r > 1 ? 7 : 5, r * aspect);
