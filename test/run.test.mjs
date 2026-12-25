@@ -15,3 +15,14 @@ test("sprint loops at the same pose and keeps the athlete's proportions", () => 
     }
   }
 });
+
+test("support foot stays in its lane through stance and arms oppose the legs", () => {
+  const start = runTargets(0);
+  for (let i = 0; i < 12; i++) {
+    const p = runTargets(i / 36);
+    assert.equal(p.feet[0][0], start.feet[0][0]);
+    assert.ok(Math.abs(p.feet[0][2] + i * 330 / 60 - start.feet[0][2]) < 1e-6);
+  }
+  assert.ok(start.wrists[1][2] > start.wrists[0][2]);
+  assert.ok(runTargets(0.5).wrists[0][2] > runTargets(0.5).wrists[1][2]);
+});
